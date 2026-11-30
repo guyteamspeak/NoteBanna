@@ -1,0 +1,3923 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>วิถีไทบ้าน 3D: ชนบทในความทรงจำ (Online & Offline Edition)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 UMD -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Firebase v10 Compat CDN -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics-compat.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Prompt', sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #16100a;
+      color: #fef3c7;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: linear-gradient(155deg, rgba(30, 21, 14, 0.88), rgba(16, 11, 7, 0.92));
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(251, 191, 36, 0.38);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+    }
+
+    .hud-btn {
+      background: linear-gradient(180deg, rgba(48, 33, 22, 0.92), rgba(26, 17, 11, 0.95));
+      border: 1.5px solid rgba(251, 191, 36, 0.48);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+      cursor: pointer;
+    }
+    .hud-btn:active {
+      transform: scale(0.93);
+    }
+
+    .circle-btn {
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 25%, rgba(68, 46, 28, 0.95), rgba(22, 14, 9, 0.95));
+      border: 2.5px solid rgba(251, 191, 36, 0.72);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.58), inset 0 2px 6px rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fef3c7;
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    .circle-btn:active {
+      transform: scale(0.91);
+    }
+    .circle-btn.active-sprint {
+      border-color: #34d399;
+      background: radial-gradient(circle at 30% 25%, rgba(16, 115, 78, 0.95), rgba(6, 52, 36, 0.95));
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.6);
+    }
+    .circle-btn.interact-ready {
+      border-color: #fde047;
+      background: radial-gradient(circle at 30% 25%, rgba(217, 119, 6, 0.96), rgba(120, 53, 15, 0.96));
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.65), inset 0 2px 8px rgba(255, 255, 255, 0.3);
+    }
+
+    /* Enlarged Virtual Joystick (152x152px base, 68x68px knob) */
+    #joystick-zone {
+      position: fixed;
+      left: 14px;
+      bottom: 16px;
+      width: 152px;
+      height: 152px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(255, 248, 230, 0.16) 0%, rgba(20, 14, 9, 0.84) 100%);
+      border: 3px solid rgba(251, 191, 36, 0.78);
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.65), 0 10px 24px rgba(0, 0, 0, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: grab;
+      z-index: 50;
+    }
+
+    #joystick-knob {
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #fef08a, #d97706);
+      border: 3px solid #fffbeb;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65);
+      position: absolute;
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .allow-select {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.75; }
+    }
+    .unread-dot {
+      animation: pulseDot 1.2s infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D Render Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Hidden File Input for Loading .json Save File -->
+  <input type="file" id="save-file-input" accept=".json,application/json" class="hidden" />
+
+  <!-- ===================================================================== -->
+  <!-- 1. LOBBY / START SCREEN MODAL (z-index: 1000)                         -->
+  <!-- ===================================================================== -->
+  <div id="start-modal" style="z-index: 1000;" class="fixed inset-0 flex items-center justify-center p-3 sm:p-5 bg-stone-950/70 backdrop-blur-sm overflow-y-auto">
+    <div class="glass-panel rounded-3xl p-5 sm:p-6 max-w-md w-full border-2 border-amber-400/75 shadow-2xl my-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <span class="px-3 py-1 rounded-full bg-amber-500/25 border border-amber-400/60 text-amber-300 text-xs font-bold">
+          🌾 THAI BAAN HERITAGE 3D
+        </span>
+        <span id="lobby-fb-status" class="px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[11px] font-bold">
+          🔄 กำลังเตรียมระบบ Firebase...
+        </span>
+      </div>
+
+      <h1 class="text-2xl sm:text-3xl font-bold text-amber-100 mb-1">วิถีไทบ้าน 3D: ชนบทในความทรงจำ</h1>
+      <p class="text-xs sm:text-sm text-amber-200/90 leading-relaxed mb-3">
+        เลือกเล่นแบบ <b>ออนไลน์</b> เจอเพื่อนคุยแชทในหมู่บ้าน หรือ <b>ออฟไลน์</b> เล่นชิลๆ บนเครื่อง ทำนา 12 แปลง ขี่ควาย ขับรถอีแต๋น ตกปลา ล่าสัตว์ และแต่งเรือนไทย
+      </p>
+
+      <!-- Nickname Input -->
+      <div class="mb-3">
+        <label for="nickname-input" class="block text-xs font-bold text-amber-300 mb-1">ชื่อเล่นตัวละคร (แสดงบนหัวในหมู่บ้าน):</label>
+        <input id="nickname-input" type="text" maxlength="16" placeholder="พิมพ์ชื่อเล่น เช่น บักจ่อย, อีหล่า..." class="allow-select w-full px-3.5 py-2.5 rounded-2xl bg-stone-950/85 border-2 border-amber-400/55 focus:border-amber-300 outline-none text-sm font-bold text-amber-50 placeholder-amber-200/45" />
+      </div>
+
+      <!-- Gender Selection -->
+      <div class="mb-4">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">เลือกเพศตัวละคร:</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="select-male-btn" type="button" class="p-3 rounded-2xl border-2 border-amber-400 bg-amber-500/30 text-left cursor-pointer transition">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-2xl">🧔🏽</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-stone-950">ชาย</span>
+            </div>
+            <div class="text-sm font-bold text-white">หนุ่มไทบ้าน</div>
+            <div class="text-[11px] text-amber-200/85">เสื้อหม้อฮ่อม • ผ้าขาวม้า</div>
+          </button>
+
+          <button id="select-female-btn" type="button" class="p-3 rounded-2xl border border-amber-400/35 bg-white/5 hover:bg-white/10 text-left cursor-pointer transition">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-2xl">👩🏽</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-400/40 text-rose-100">หญิง</span>
+            </div>
+            <div class="text-sm font-bold text-white">สาวไทบ้าน</div>
+            <div class="text-[11px] text-amber-200/85">เกล้ามวยทัดดอกไม้ • ผ้าซิ่น</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2 Big Mode Buttons: Online vs Offline -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+        <button id="btn-start-online" type="button" class="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 hover:brightness-110 text-stone-950 font-bold text-sm sm:text-base shadow-lg shadow-emerald-500/30 cursor-pointer transition active:scale-95">
+          🌐 เล่นออนไลน์ (Online)
+        </button>
+        <button id="btn-start-offline" type="button" class="w-full py-3.5 px-3 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-110 text-stone-950 font-bold text-sm sm:text-base shadow-lg shadow-amber-500/30 cursor-pointer transition active:scale-95">
+          🏡 เล่นออฟไลน์ (Offline)
+        </button>
+      </div>
+
+      <!-- Load Save File (.json) & Resume LocalStorage Buttons -->
+      <div class="grid grid-cols-1 gap-2">
+        <button id="btn-lobby-load-json" type="button" class="hud-btn w-full py-2.5 px-3 rounded-2xl text-xs sm:text-sm font-bold text-amber-200 border-amber-400/60 flex items-center justify-center gap-2">
+          💾 โหลดไฟล์เซฟ (.json)
+        </button>
+        <button id="btn-lobby-resume-local" type="button" class="hidden hud-btn w-full py-2 px-3 rounded-2xl text-xs font-bold text-emerald-300 border-emerald-400/50 items-center justify-center gap-1.5">
+          ♻️ เล่นต่อจากเซฟอัตโนมัติในเครื่อง
+        </button>
+      </div>
+
+      <div class="mt-2.5 text-[11px] text-amber-200/75 text-center leading-relaxed">
+        PC: WASD เดิน • Shift วิ่ง • Space กระโดด • E โต้ตอบ • F ยิง • C ส่องหน้า • B แต่งบ้าน • Enter แชท
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. TOP HUD BAR (ENLARGED & MOBILE FRIENDLY)                           -->
+  <!-- ===================================================================== -->
+  <header id="top-hud" style="z-index: 65;" class="fixed top-0 left-0 right-0 p-2 sm:p-2.5 flex flex-col gap-1.5 pointer-events-none">
+    <!-- Row 1: Stats, Mode Status & Action Buttons -->
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <!-- Left Status Pill -->
+      <div class="glass-panel rounded-2xl px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center gap-2 pointer-events-auto">
+        <div class="flex items-center gap-1.5">
+          <span id="hud-emo-badge" class="text-lg sm:text-xl leading-none">🙂</span>
+          <div class="bg-amber-500/25 border border-amber-400/55 px-2.5 py-1 rounded-xl text-xs sm:text-sm font-bold text-amber-200">
+            💰 <span id="hud-money">500</span>฿
+          </div>
+        </div>
+
+        <div class="w-16 sm:w-24">
+          <div class="flex justify-between text-[10px] font-bold text-emerald-300 leading-none mb-0.5">
+            <span>⚡พลัง</span>
+            <span id="hud-stamina-val">100%</span>
+          </div>
+          <div class="w-full h-2 bg-stone-950 rounded-full overflow-hidden border border-white/15">
+            <div id="hud-stamina-bar" class="h-full bg-gradient-to-r from-emerald-400 to-lime-300 rounded-full transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <button id="btn-time-skip" type="button" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs font-bold text-sky-200" title="สลับช่วงเวลา">
+          <span id="hud-time-text">☀️ กลางวัน</span>
+        </button>
+
+        <button id="btn-mode-status" type="button" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs font-bold text-emerald-300 border-emerald-400/60" title="สถานะออนไลน์ / รายชื่อผู้เล่น">
+          <span id="hud-mode-badge">🏡 โหมดออฟไลน์</span>
+        </button>
+      </div>
+
+      <!-- Right Action Buttons (Enlarged) -->
+      <div class="flex flex-wrap items-center justify-end gap-1.5 pointer-events-auto">
+        <button id="btn-chat" type="button" class="relative hud-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-sky-200 border-sky-400/70">
+          💬 <span class="hidden sm:inline">แชท</span>
+          <span id="chat-unread-dot" class="hidden unread-dot absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 border border-white"></span>
+        </button>
+        <button id="btn-save-menu" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-amber-300 border-amber-400/70">
+          💾 <span class="hidden sm:inline">เซฟ/โหลด</span>
+        </button>
+        <button id="btn-bag" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-emerald-200">
+          🎒 <span class="hidden md:inline">กระเป๋า</span>
+        </button>
+        <button id="btn-decor" type="button" class="hud-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-amber-200">
+          🪑 <span class="hidden md:inline">แต่งบ้าน</span>
+        </button>
+        <button id="btn-emo-menu" type="button" class="hud-btn px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-200" title="สีหน้าอารมณ์">😊</button>
+        <button id="btn-face-cam" type="button" class="hud-btn px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-pink-200" title="ส่องหน้า [C]">🤳</button>
+        <button id="btn-hat-toggle" type="button" class="hud-btn px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-yellow-200" title="สวม/ถอดงอบ">👒</button>
+        <button id="btn-sound-toggle" type="button" class="hud-btn px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-sky-200" title="เปิด/ปิดเสียง">🔊</button>
+        <button id="btn-toggle-pad" type="button" class="hud-btn px-2.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-amber-300" title="ซ่อน/แสดงปุ่มบนจอ">🎮</button>
+      </div>
+    </div>
+
+    <!-- Row 2: Seed Selector (6 Crops) + Zone Badge -->
+    <div class="flex items-center justify-between gap-2">
+      <div id="seed-selector-bar" class="glass-panel rounded-2xl p-1 flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full pointer-events-auto">
+        <button type="button" data-seed="rice" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/45 border border-amber-300 text-white cursor-pointer">🌾 ข้าวหอมมะลิ</button>
+        <button type="button" data-seed="chili" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer">🌶️ พริกขี้หนู</button>
+        <button type="button" data-seed="melon" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer">🍉 แตงโม</button>
+        <button type="button" data-seed="pumpkin" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer">🎃 ฟักทอง</button>
+        <button type="button" data-seed="corn" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer">🌽 ข้าวโพด</button>
+        <button type="button" data-seed="cabbage" class="seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer">🥬 กะหล่ำปลี</button>
+      </div>
+
+      <div id="zone-badge" class="hidden sm:flex glass-panel px-3 py-1 rounded-full text-xs font-bold text-amber-200 shrink-0">
+        🏡 เรือนไทยใต้ถุนสูง
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Left Minimap Radar (Positioned cleanly below Top HUD) -->
+  <div id="minimap-container" style="z-index: 55;" class="fixed left-2.5 top-[104px] sm:top-[106px] glass-panel rounded-2xl p-1 pointer-events-auto cursor-pointer" title="เรดาร์แผนที่หมู่บ้านไทบ้าน">
+    <canvas id="minimap-canvas" width="104" height="104" class="w-[88px] h-[88px] sm:w-[104px] sm:h-[104px] rounded-xl block"></canvas>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-banner" style="z-index: 95;" class="fixed top-[108px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl glass-panel border-amber-400/75 text-xs sm:text-sm font-bold text-amber-100 shadow-2xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2 whitespace-nowrap max-w-[92vw]">
+    <span id="toast-icon">🌾</span>
+    <span id="toast-text" class="truncate">ยินดีต้อนรับสู่หมู่บ้านไทบ้าน</span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. ON-SCREEN CONTROLS LAYER (ENLARGED ALL-PLATFORM CONTROLS)          -->
+  <!-- ===================================================================== -->
+  <div id="onscreen-controls" style="z-index: 50;" class="fixed inset-0 pointer-events-none">
+    <!-- Bottom-Left: Enlarged 152x152px Virtual Joystick -->
+    <div id="joystick-zone" title="ลากเพื่อเดิน / ขี่ควาย / ขับรถอีแต๋น">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Bottom-Right: Enlarged Buttons -->
+    <div class="fixed right-3 sm:right-5 bottom-4 flex flex-col items-end gap-2.5 pointer-events-none">
+      <!-- Zoom Buttons (50x50px) -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-zoom-in" type="button" class="circle-btn w-[50px] h-[50px] text-base font-bold" title="ซูมเข้า">🔍+</button>
+        <button id="btn-zoom-out" type="button" class="circle-btn w-[50px] h-[50px] text-base font-bold" title="ซูมออก">🔍-</button>
+      </div>
+
+      <!-- Sprint & Slingshot Row (70x70px) -->
+      <div class="flex items-center gap-2.5 pointer-events-auto">
+        <button id="btn-sprint" type="button" class="circle-btn w-[70px] h-[70px]" title="วิ่งไว [Shift]">
+          <span class="text-xl leading-none">🏃</span>
+          <span class="text-[11px] font-bold mt-1">วิ่งไว</span>
+        </button>
+        <button id="btn-shoot" type="button" class="circle-btn w-[70px] h-[70px] border-rose-400/85" title="ยิงหนังสติ๊ก [F]">
+          <span class="text-xl leading-none">🏹</span>
+          <span class="text-[11px] font-bold text-rose-200 mt-1">ยิง [F]</span>
+        </button>
+      </div>
+
+      <!-- Primary Interact (108x108px) + Jump/Horn (70x70px) -->
+      <div class="flex items-center gap-2.5 pointer-events-auto">
+        <button id="btn-interact" type="button" class="circle-btn w-[108px] h-[108px] px-2 border-[3px] border-amber-300" title="โต้ตอบหลัก [E]">
+          <span id="interact-icon" class="text-3xl leading-none">✋</span>
+          <span id="interact-label" class="text-xs font-bold text-amber-100 mt-1 text-center leading-tight">โต้ตอบ [E]</span>
+        </button>
+        <button id="btn-jump" type="button" class="circle-btn w-[70px] h-[70px]" title="กระโดด / บีบแตร [Space]">
+          <span id="jump-icon" class="text-xl leading-none">⬆️</span>
+          <span id="jump-label" class="text-[11px] font-bold mt-1">กระโดด</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. FLOATING POPUPS: EMOTION PICKER, DECOR BAR, CHAT DRAWER            -->
+  <!-- ===================================================================== -->
+
+  <!-- Emotion Picker Popup -->
+  <div id="emo-popup" style="z-index: 80;" class="fixed top-28 right-3 hidden glass-panel rounded-2xl p-2.5 w-60 border-amber-400/65">
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-xs font-bold text-amber-300">😊 แสดงสีหน้าอารมณ์</span>
+      <button id="btn-close-emo" type="button" class="text-xs text-amber-200 px-1.5 py-0.5 rounded bg-white/10 cursor-pointer">✕</button>
+    </div>
+    <div class="grid grid-cols-3 gap-1.5">
+      <button type="button" data-emo="neutral" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>🙂</span><span class="text-[10px]">ปกติ</span></button>
+      <button type="button" data-emo="happy" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>😄</span><span class="text-[10px]">ยิ้ม</span></button>
+      <button type="button" data-emo="tired" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>🥵</span><span class="text-[10px]">เหนื่อย</span></button>
+      <button type="button" data-emo="angry" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>😠</span><span class="text-[10px]">โกรธ</span></button>
+      <button type="button" data-emo="surprised" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>😲</span><span class="text-[10px]">ตกใจ</span></button>
+      <button type="button" data-emo="sad" class="emo-opt hud-btn py-2 rounded-xl text-xs font-bold flex flex-col items-center"><span>😢</span><span class="text-[10px]">เศร้า</span></button>
+    </div>
+  </div>
+
+  <!-- Decoration Toolbar (Visible in DECORATE Mode) -->
+  <div id="decor-bar" style="z-index: 82;" class="fixed bottom-4 left-1/2 -translate-x-1/2 hidden glass-panel rounded-3xl p-3 border-2 border-amber-400/75 max-w-[95vw] w-[520px] pointer-events-auto">
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-xs sm:text-sm font-bold text-amber-300">🪑 โหมดแต่งเรือนไทยใต้ถุนสูง</span>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-decor-rot" type="button" class="hud-btn px-2.5 py-1 rounded-xl text-xs font-bold text-sky-200">🔄 หมุน 45°</button>
+        <button id="btn-decor-place" type="button" class="px-3 py-1 rounded-xl bg-emerald-500 text-stone-950 font-bold text-xs cursor-pointer">✅ วางตรงนี้</button>
+        <button id="btn-decor-remove" type="button" class="hud-btn px-2.5 py-1 rounded-xl text-xs font-bold text-rose-300">🗑️ เก็บใกล้สุด</button>
+        <button id="btn-decor-exit" type="button" class="hud-btn px-2.5 py-1 rounded-xl text-xs font-bold">ปิด ✕</button>
+      </div>
+    </div>
+    <div id="decor-items-row" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+  </div>
+
+  <!-- Village Chat Drawer (Real-Time Online & NPC Offline Chat) -->
+  <div id="chat-drawer" style="z-index: 88;" class="fixed top-28 right-3 left-3 sm:left-auto sm:w-96 hidden pointer-events-auto">
+    <div class="glass-panel rounded-3xl p-3.5 border-2 border-sky-400/70 shadow-2xl flex flex-col gap-2">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-sm font-bold text-sky-200">💬 แชทหมู่บ้านไทบ้าน</div>
+          <div id="chat-mode-hint" class="text-[10px] text-amber-200/75">โหมดออฟไลน์: พิมพ์คุยกับชาวบ้าน NPC ได้เลย!</div>
+        </div>
+        <button id="btn-close-chat" type="button" class="hud-btn px-2.5 py-1 rounded-xl text-xs font-bold">ปิด ✕</button>
+      </div>
+
+      <!-- Messages List -->
+      <div id="chat-messages" class="h-44 sm:h-52 overflow-y-auto bg-stone-950/80 rounded-2xl p-2.5 border border-white/10 space-y-1.5 text-xs sm:text-sm">
+        <div class="text-amber-200/60 text-center py-4">ยินดีต้อนรับสู่แชทหมู่บ้าน!</div>
+      </div>
+
+      <!-- 5 Quick Chat Buttons -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button type="button" data-qchat="สวัสดีครับ/ค่ะ 👋" class="quick-chat-btn hud-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold">สวัสดี 👋</button>
+        <button type="button" data-qchat="มาทำนากัน 🌾" class="quick-chat-btn hud-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold">มาทำนากัน 🌾</button>
+        <button type="button" data-qchat="ไปล่าสัตว์ป่า 🏹" class="quick-chat-btn hud-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold">ไปล่าสัตว์ป่า 🏹</button>
+        <button type="button" data-qchat="แข่งขี่ควายไหม 🐃" class="quick-chat-btn hud-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold">แข่งขี่ควาย 🐃</button>
+        <button type="button" data-qchat="ขายของกัน 💰" class="quick-chat-btn hud-btn shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-bold">ขายของกัน 💰</button>
+      </div>
+
+      <!-- Chat Form -->
+      <form id="chat-form" class="flex items-center gap-2">
+        <input id="chat-input" type="text" maxlength="100" placeholder="พิมพ์ข้อความภาษาไทย/อังกฤษ..." class="allow-select flex-1 px-3 py-2 rounded-xl bg-stone-950/90 border border-amber-400/55 focus:border-sky-400 outline-none text-xs sm:text-sm text-amber-50" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-400 to-emerald-400 text-stone-950 font-bold text-xs sm:text-sm cursor-pointer active:scale-95">ส่ง</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. MODALS: SAVE MANAGER, INVENTORY, NPC DIALOGUE, ONLINE PLAYERS      -->
+  <!-- ===================================================================== -->
+
+  <!-- Save & Load Manager Modal -->
+  <div id="save-modal" style="z-index: 94;" class="fixed inset-0 hidden items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 border-2 border-amber-400/75 shadow-2xl max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-amber-300">💾 จัดการไฟล์เซฟ & โหมดการเล่น</h2>
+        <button id="btn-close-save" type="button" class="hud-btn px-3 py-1.5 rounded-xl text-xs font-bold">ปิด ✕</button>
+      </div>
+
+      <div id="autosave-status-box" class="mb-3 p-2.5 rounded-2xl bg-stone-950/80 border border-emerald-400/35 text-xs text-emerald-200 flex items-center justify-between">
+        <span>⏱️ เซฟอัตโนมัติทุก 30 วินาที</span>
+        <span id="last-save-time" class="font-bold text-amber-300">ยังไม่เซฟ</span>
+      </div>
+
+      <div class="space-y-2.5 mb-4">
+        <button id="btn-local-quicksave" type="button" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-stone-950 font-bold text-sm cursor-pointer active:scale-95">
+          💾 บันทึกเซฟลงเบราว์เซอร์ทันที (Quick Save)
+        </button>
+
+        <button id="btn-export-json" type="button" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 font-bold text-sm cursor-pointer active:scale-95">
+          ⬇️ ดาวน์โหลดไฟล์เซฟ (.json)
+        </button>
+
+        <button id="btn-import-json" type="button" class="hud-btn w-full py-3 px-4 rounded-2xl text-sm font-bold text-sky-200 border-sky-400/65">
+          ⬆️ โหลดไฟล์เซฟ (.json) จากเครื่อง
+        </button>
+      </div>
+
+      <div class="border-t border-amber-400/25 pt-3 space-y-2">
+        <div class="text-xs font-bold text-amber-200/85">สลับโหมดการเล่น / กลับหน้าหลัก:</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-switch-mode" type="button" class="hud-btn py-2.5 px-3 rounded-2xl text-xs font-bold text-emerald-300 border-emerald-400/55">
+            🌐 สลับเป็นออนไลน์
+          </button>
+          <button id="btn-back-lobby" type="button" class="hud-btn py-2.5 px-3 rounded-2xl text-xs font-bold text-rose-200 border-rose-400/50">
+            🏠 กลับหน้า Lobby
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inventory & Market Bag Modal -->
+  <div id="bag-modal" style="z-index: 90;" class="fixed inset-0 hidden items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 border-2 border-emerald-400/65 shadow-2xl max-h-[82vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-emerald-300">🎒 กระเป๋าผลผลิตไทบ้าน</h2>
+        <button id="btn-close-bag" type="button" class="hud-btn px-3 py-1.5 rounded-xl text-xs font-bold">ปิด ✕</button>
+      </div>
+      <div id="bag-list" class="space-y-2 mb-4"></div>
+      <button id="btn-sell-all-bag" type="button" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 font-bold text-sm cursor-pointer active:scale-95">
+        💰 ขายผลผลิตทั้งหมดในกระเป๋า
+      </button>
+    </div>
+  </div>
+
+  <!-- NPC Dialogue Modal -->
+  <div id="npc-modal" style="z-index: 91;" class="fixed inset-0 hidden items-end sm:items-center justify-center p-3 sm:p-4 bg-stone-950/70 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 border-2 border-amber-400/70 shadow-2xl">
+      <div class="flex items-center gap-3 mb-3">
+        <div id="npc-avatar" class="w-12 h-12 rounded-2xl bg-amber-500/25 border border-amber-400/60 flex items-center justify-center text-2xl">👩🏽</div>
+        <div>
+          <div id="npc-name" class="text-base font-bold text-amber-300">ป้าบัว</div>
+          <div id="npc-role" class="text-xs text-amber-200/85">แม่ค้าตลาดหมู่บ้าน</div>
+        </div>
+      </div>
+      <p id="npc-speech" class="text-sm text-amber-50 bg-stone-950/85 p-3.5 rounded-2xl border border-amber-400/25 mb-4 leading-relaxed"></p>
+      <div id="npc-actions" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- Online Players List Modal -->
+  <div id="players-modal" style="z-index: 92;" class="fixed inset-0 hidden items-center justify-center p-3 sm:p-4 bg-stone-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 border-2 border-emerald-400/65 shadow-2xl max-h-[80vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-emerald-300">🟢 ผู้เล่นในหมู่บ้านออนไลน์</h2>
+        <button id="btn-close-players" type="button" class="hud-btn px-3 py-1.5 rounded-xl text-xs font-bold">ปิด ✕</button>
+      </div>
+      <div id="my-uid-box" class="mb-3 p-2.5 rounded-xl bg-stone-950/80 border border-amber-400/30 text-[11px] text-amber-200/90 break-all">
+        Player ID: -
+      </div>
+      <div id="players-list" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. MAIN GAME SCRIPT (FIREBASE v10 COMPAT + THREE.JS r128 UMD)         -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =====================================================================
+      // A. FIREBASE CONFIGURATION & SAFE ONLINE MANAGER (v10 Compat)
+      // =====================================================================
+      const firebaseConfig = {
+        apiKey: "AIzaSyCUB3hWMZcQyN_iJ2NwAu21Wz-eb7b2o2k",
+        authDomain: "nodbanna-35385.firebaseapp.com",
+        projectId: "nodbanna-35385",
+        storageBucket: "nodbanna-35385.firebasestorage.app",
+        messagingSenderId: "796406152239",
+        appId: "1:796406152239:web:ebab2624a042dfbdb21ada",
+        measurementId: "G-HVDMTZ2G3X"
+      };
+
+      function getOrCreateLocalPlayerId() {
+        try {
+          let pid = localStorage.getItem('thaibaan_player_id');
+          if (!pid) {
+            pid = 'tb_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+            localStorage.setItem('thaibaan_player_id', pid);
+          }
+          return pid;
+        } catch (e) {
+          return 'tb_' + Math.random().toString(36).slice(2, 10);
+        }
+      }
+
+      const Net = {
+        app: null,
+        db: null,
+        auth: null,
+        ready: false,
+        connected: false,
+        playerId: getOrCreateLocalPlayerId(),
+        unsubPlayers: null,
+        unsubChat: null,
+        lastPubTime: 0,
+        lastChatCount: 0,
+        onlinePlayersList: [],
+        chatMessages: []
+      };
+
+      async function initFirebaseCompat() {
+        const statusEl = document.getElementById('lobby-fb-status');
+        try {
+          if (typeof firebase === 'undefined') {
+            if (statusEl) statusEl.textContent = '⚠️ โหลด Firebase ไม่สำเร็จ (เล่นออฟไลน์ได้)';
+            return false;
+          }
+          if (!firebase.apps.length) {
+            Net.app = firebase.initializeApp(firebaseConfig);
+          } else {
+            Net.app = firebase.apps[0];
+          }
+          try {
+            if (firebase.analytics) firebase.analytics();
+          } catch (e) {}
+
+          Net.db = firebase.firestore();
+          Net.auth = firebase.auth ? firebase.auth() : null;
+
+          if (Net.auth) {
+            try {
+              const cred = await Net.auth.signInAnonymously();
+              if (cred && cred.user && cred.user.uid) {
+                Net.playerId = cred.user.uid;
+              }
+            } catch (authErr) {
+              // Anonymous auth may not be enabled in project console -> fallback to localStorage playerId
+              console.warn('[Firebase Auth] Using localStorage playerId fallback:', authErr.message);
+              Net.playerId = getOrCreateLocalPlayerId();
+            }
+          }
+
+          Net.ready = true;
+          if (statusEl) {
+            statusEl.textContent = '🟢 พร้อมเชื่อมต่อออนไลน์';
+            statusEl.className = 'px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[11px] font-bold';
+          }
+          return true;
+        } catch (err) {
+          console.warn('[Firebase Init] Fallback to offline:', err);
+          if (statusEl) statusEl.textContent = '⚪ ออฟไลน์พร้อมเล่น';
+          return false;
+        }
+      }
+
+      function disconnectOnline() {
+        if (Net.unsubPlayers) { try { Net.unsubPlayers(); } catch (e) {} Net.unsubPlayers = null; }
+        if (Net.unsubChat) { try { Net.unsubChat(); } catch (e) {} Net.unsubChat = null; }
+        if (Net.connected && Net.db) {
+          Net.db.collection('village_players').doc(Net.playerId).delete().catch(function () {});
+        }
+        Net.connected = false;
+        Net.onlinePlayersList = [];
+        // Remove all remote 3D players
+        Object.keys(remotePlayers).forEach(function (uid) {
+          scene.remove(remotePlayers[uid].built.root);
+          delete remotePlayers[uid];
+        });
+      }
+
+      async function connectOnline() {
+        disconnectOnline();
+        if (!Net.ready) {
+          await initFirebaseCompat();
+        }
+        if (!Net.db) {
+          showToast('ไม่สามารถเชื่อมต่อ Firebase ได้ สลับเป็นออฟไลน์', '⚠️');
+          state.playMode = 'offline';
+          updateModeUI();
+          return false;
+        }
+
+        try {
+          Net.connected = true;
+          // Subscribe to village_players
+          Net.unsubPlayers = Net.db.collection('village_players').onSnapshot(
+            function (snap) {
+              const arr = [];
+              snap.forEach(function (doc) {
+                arr.push(Object.assign({ id: doc.id }, doc.data()));
+              });
+              Net.onlinePlayersList = arr;
+              syncRemotePlayersData(arr);
+            },
+            function (err) {
+              console.warn('[Firestore village_players error]', err);
+              showToast('อ่านข้อมูลผู้เล่นไม่ได้ (ตรวจ Rules Firestore)', '⚠️');
+            }
+          );
+
+          // Subscribe to village_chat
+          Net.unsubChat = Net.db.collection('village_chat').onSnapshot(
+            function (snap) {
+              const msgs = [];
+              snap.forEach(function (doc) {
+                msgs.push(Object.assign({ id: doc.id }, doc.data()));
+              });
+              msgs.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+              const trimmed = msgs.slice(-45);
+              const hadMore = trimmed.length > Net.lastChatCount && Net.lastChatCount > 0;
+              Net.lastChatCount = trimmed.length;
+              Net.chatMessages = trimmed;
+              renderChatMessages(trimmed);
+              if (hadMore && document.getElementById('chat-drawer').classList.contains('hidden')) {
+                document.getElementById('chat-unread-dot').classList.remove('hidden');
+              }
+            },
+            function (err) {
+              console.warn('[Firestore village_chat error]', err);
+            }
+          );
+
+          // Initial publish
+          publishPlayerState(true);
+          return true;
+        } catch (err) {
+          console.warn('[Connect Online Error]', err);
+          Net.connected = false;
+          return false;
+        }
+      }
+
+      function publishPlayerState(force) {
+        if (state.playMode !== 'online' || !Net.connected || !Net.db) return;
+        const now = Date.now();
+        if (!force && now - Net.lastPubTime < 220) return;
+        Net.lastPubTime = now;
+        const payload = {
+          name: state.nickname,
+          gender: state.gender,
+          wearNgob: state.wearNgob,
+          emotion: state.emotion,
+          mode: state.mode,
+          x: Number(player.pos.x.toFixed(2)),
+          y: Number(player.pos.y.toFixed(2)),
+          z: Number(player.pos.z.toFixed(2)),
+          rotY: Number(player.rotY.toFixed(2)),
+          moving: state.isMovingNow,
+          sprinting: state.isSprintingNow,
+          lastChat: state.lastChatText || '',
+          lastChatTime: state.lastChatTime || 0,
+          lastSeen: now
+        };
+        Net.db.collection('village_players').doc(Net.playerId).set(payload, { merge: true }).catch(function () {});
+      }
+
+      window.addEventListener('beforeunload', function () {
+        if (state.playMode === 'online' && Net.connected && Net.db) {
+          Net.db.collection('village_players').doc(Net.playerId).delete().catch(function () {});
+        }
+      });
+
+      // =====================================================================
+      // B. WEB AUDIO SOUND ENGINE (Zero external audio URLs)
+      // =====================================================================
+      const Sound = {
+        ctx: null,
+        enabled: true,
+        ensure: function () {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(function () {});
+          }
+          return this.ctx;
+        },
+        tone: function (freq, dur, type, vol, slideTo) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          try {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, ctx.currentTime);
+            if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+            gain.gain.setValueAtTime(vol || 0.1, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + dur);
+          } catch (e) {}
+        },
+        click: function () { this.tone(540, 0.07, 'triangle', 0.08, 720); },
+        harvest: function () {
+          this.tone(523, 0.1, 'triangle', 0.12);
+          setTimeout(() => this.tone(659, 0.1, 'triangle', 0.12), 75);
+          setTimeout(() => this.tone(784, 0.16, 'triangle', 0.13), 150);
+        },
+        coin: function () {
+          this.tone(987, 0.08, 'sine', 0.11);
+          setTimeout(() => this.tone(1318, 0.18, 'sine', 0.12), 70);
+        },
+        water: function () { this.tone(300, 0.16, 'sine', 0.09, 620); },
+        shoot: function () { this.tone(360, 0.12, 'sawtooth', 0.1, 130); },
+        hit: function () { this.tone(180, 0.14, 'square', 0.11, 80); },
+        horn: function () {
+          this.tone(240, 0.25, 'sawtooth', 0.12);
+          this.tone(300, 0.25, 'sawtooth', 0.09);
+        },
+        moo: function () { this.tone(115, 0.45, 'sawtooth', 0.1, 88); },
+        chat: function () { this.tone(660, 0.08, 'sine', 0.07, 880); }
+      };
+
+      // =====================================================================
+      // C. GAME STATE, CATALOGS & INVENTORY
+      // =====================================================================
+      const SAVE_STORAGE_KEY = 'thaibaan_heritage_3d_autosave_v1';
+
+      const state = {
+        started: false,
+        playMode: 'offline', // 'online' | 'offline'
+        nickname: 'ชาวไทบ้าน',
+        gender: 'male',
+        wearNgob: true,
+        mode: 'WALK', // 'WALK' | 'RIDE_BUFFALO' | 'DRIVE_ETAN' | 'FISHING' | 'DECORATE'
+        money: 500,
+        stamina: 100,
+        timePhase: 0, // 0: Day, 1: Golden Hour, 2: Night
+        timeOfDay: 10.5,
+        emotion: 'neutral',
+        faceCam: false,
+        controlsVisible: true,
+        selectedSeed: 'rice',
+        selectedFurniture: 'bamboo_daybed',
+        decorRotY: 0,
+        activeBuffalo: null,
+        activeNPC: null,
+        fishTimer: 0,
+        fishDuration: 2.4,
+        isMovingNow: false,
+        isSprintingNow: false,
+        lastHeartbeat: 0,
+        lastChatText: '',
+        lastChatTime: 0
+      };
+
+      const SEEDS = {
+        rice: { name: 'ข้าวหอมมะลิ', icon: '🌾', cropKey: 'crop_rice', cropName: 'ข้าวเปลือกหอมมะลิ', sell: 85 },
+        chili: { name: 'พริกขี้หนู', icon: '🌶️', cropKey: 'crop_chili', cropName: 'พริกขี้หนูสวน', sell: 110 },
+        melon: { name: 'แตงโม', icon: '🍉', cropKey: 'crop_melon', cropName: 'แตงโมเนื้อแดง', sell: 140 },
+        pumpkin: { name: 'ฟักทอง', icon: '🎃', cropKey: 'crop_pumpkin', cropName: 'ฟักทองผลใหญ่', sell: 150 },
+        corn: { name: 'ข้าวโพด', icon: '🌽', cropKey: 'crop_corn', cropName: 'ข้าวโพดหวาน', sell: 100 },
+        cabbage: { name: 'กะหล่ำปลี', icon: '🥬', cropKey: 'crop_cabbage', cropName: 'กะหล่ำปลีสด', sell: 95 }
+      };
+
+      const FURNITURE_CATALOG = {
+        bamboo_daybed: { name: 'แคร่ไม้ไผ่', icon: '🛋️', price: 120 },
+        teak_table: { name: 'โต๊ะน้ำชาไม้สัก', icon: '🍵', price: 150 },
+        dragon_jar: { name: 'ตุ่มมังกรโบราณ', icon: '🏺', price: 90 },
+        lantern_stand: { name: 'ตะเกียงเจ้าพายุ', icon: '🏮', price: 110 },
+        orchid_pot: { name: 'กระถางกล้วยไม้', icon: '🌺', price: 80 },
+        rocking_chair: { name: 'เก้าอี้โยกไม้สัก', icon: '🪑', price: 160 }
+      };
+
+      const EMOTIONS = {
+        neutral: { icon: '🙂', label: 'ปกติ', browZ: 0, mx: 1.0, my: 1.0, blush: 0.12 },
+        happy: { icon: '😄', label: 'ยิ้ม', browZ: 0.12, mx: 1.45, my: 1.5, blush: 0.45 },
+        tired: { icon: '🥵', label: 'เหนื่อย', browZ: -0.18, mx: 0.85, my: 1.8, blush: 0.55 },
+        angry: { icon: '😠', label: 'โกรธ', browZ: -0.35, mx: 1.1, my: 0.65, blush: 0.35 },
+        surprised: { icon: '😲', label: 'ตกใจ', browZ: 0.28, mx: 0.75, my: 2.2, blush: 0.2 },
+        sad: { icon: '😢', label: 'เศร้า', browZ: 0.25, mx: 0.9, my: 0.7, blush: 0.15 }
+      };
+
+      const inventory = {
+        crop_rice: { name: 'ข้าวเปลือกหอมมะลิ', icon: '🌾', count: 1, sell: 85 },
+        crop_chili: { name: 'พริกขี้หนูสวน', icon: '🌶️', count: 0, sell: 110 },
+        crop_melon: { name: 'แตงโมเนื้อแดง', icon: '🍉', count: 0, sell: 140 },
+        crop_pumpkin: { name: 'ฟักทองผลใหญ่', icon: '🎃', count: 0, sell: 150 },
+        crop_corn: { name: 'ข้าวโพดหวาน', icon: '🌽', count: 0, sell: 100 },
+        crop_cabbage: { name: 'กะหล่ำปลีสด', icon: '🥬', count: 0, sell: 95 },
+        egg: { name: 'ไข่ไก่บ้านสด', icon: '🥚', count: 2, sell: 45 },
+        fish_snakehead: { name: 'ปลาช่อนนา', icon: '🐟', count: 0, sell: 95 },
+        fish_catfish: { name: 'ปลาดุกอุย', icon: '🐠', count: 0, sell: 75 },
+        meat_boar: { name: 'เนื้อหมูป่า', icon: '🥩', count: 0, sell: 180 },
+        meat_rabbit: { name: 'เนื้อกระต่ายป่า', icon: '🍖', count: 0, sell: 110 },
+        meat_fowl: { name: 'ไก่ป่าสด', icon: '🍗', count: 0, sell: 95 },
+        meat_deer: { name: 'เนื้อเก้งป่า', icon: '🦌', count: 0, sell: 230 }
+      };
+
+      // =====================================================================
+      // D. THREE.JS CORE, TERRAIN & WORLD ARRAYS
+      // =====================================================================
+      let scene, camera, renderer, clock;
+      let hemiLight, sunLight, moonLight;
+      let firefliesPoints = null;
+      let waterwheelGroup = null;
+      let highlightRing = null;
+      let targetLabelSprite = null;
+      let decorGhost = null;
+
+      const farmPlots = [];
+      const buffaloes = [];
+      const domesticAnimals = [];
+      const wildAnimals = [];
+      const npcs = [];
+      const placedFurniture = [];
+      const colliders = [];
+      const projectiles = [];
+      const particles = [];
+      const nightLights = [];
+      const windowMats = [];
+      const remotePlayers = {};
+      let etanVehicle = null;
+      let fishingSpot = new THREE.Vector3(0, 0, 44);
+      let currentTarget = null;
+
+      // Player Runtime Object
+      const player = {
+        built: null,
+        pos: new THREE.Vector3(0, 0, 8),
+        velY: 0,
+        rotY: Math.PI,
+        onGround: true,
+        walkPhase: 0,
+        blinkTimer: 2.5,
+        chatBubble: null,
+        chatBubbleTimer: 0
+      };
+
+      // Camera State
+      const camState = {
+        yaw: 0,
+        pitch: 0.34,
+        dist: 8.2,
+        targetLook: new THREE.Vector3(0, 1.5, 8)
+      };
+
+      // Unified Input State
+      const input = {
+        keys: {},
+        joyX: 0,
+        joyY: 0,
+        sprintToggle: false
+      };
+
+      // Smooth Terrain Height Function (No Sinking!)
+      function getTerrainHeight(x, z) {
+        // Lotus Pond depression in the south (centered at x=0, z=54)
+        const pondDist = Math.hypot(x - 0, z - 54);
+        if (pondDist < 18) {
+          // Wooden dock bridge at x in [-2.6, 2.6], z in [37, 46]
+          if (Math.abs(x) <= 2.6 && z >= 36.5 && z <= 46.2) {
+            return 0.42;
+          }
+          const t = Math.max(0, 1 - pondDist / 18);
+          return -1.45 * t * t;
+        }
+        // Gentle rural hills far outside village center
+        const distCenter = Math.hypot(x, z);
+        if (distCenter > 34) {
+          const edge = Math.min(1, (distCenter - 34) / 38);
+          return (Math.sin(x * 0.08) * Math.cos(z * 0.08) * 1.4 + 0.5) * edge;
+        }
+        return 0;
+      }
+
+      function lerpAngle(a, b, t) {
+        let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return a + diff * t;
+      }
+
+      function showToast(msg, icon) {
+        const el = document.getElementById('toast-banner');
+        const ic = document.getElementById('toast-icon');
+        const tx = document.getElementById('toast-text');
+        if (!el) return;
+        ic.textContent = icon || '🌾';
+        tx.textContent = msg;
+        el.style.opacity = '1';
+        el.style.transform = 'translate(-50%, 0px)';
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function () {
+          el.style.opacity = '0';
+          el.style.transform = 'translate(-50%, -8px)';
+        }, 2800);
+      }
+
+      function makeLabelSprite(text, bg, fg) {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 112;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.fillStyle = bg || 'rgba(20, 13, 8, 0.86)';
+        ctx.strokeStyle = fg || '#fbbf24';
+        ctx.lineWidth = 5;
+        roundRect(ctx, 14, 14, c.width - 28, c.height - 28, 28);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = fg || '#fef3c7';
+        ctx.font = 'bold 36px Prompt, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.set(2.8, 0.62, 1);
+        sp.renderOrder = 999;
+        return sp;
+      }
+
+      function makeChatBubbleSprite(text) {
+        const clean = (text || '').slice(0, 32);
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 6;
+        roundRect(ctx, 18, 12, c.width - 36, 86, 28);
+        ctx.fill();
+        ctx.stroke();
+        // Pointer triangle
+        ctx.beginPath();
+        ctx.moveTo(240, 96);
+        ctx.lineTo(256, 120);
+        ctx.lineTo(272, 96);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#1c1917';
+        ctx.font = 'bold 32px Prompt, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(clean, c.width / 2, 56);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+        const sp = new THREE.Sprite(mat);
+        sp.scale.set(3.2, 0.8, 1);
+        sp.renderOrder = 1000;
+        return sp;
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function show3DChatBubbleOn(holder, text, yOffset) {
+        if (!holder || !holder.root) return;
+        if (holder.chatBubble) {
+          holder.root.remove(holder.chatBubble);
+          holder.chatBubble = null;
+        }
+        const sp = makeChatBubbleSprite(text);
+        sp.position.set(0, yOffset || 2.85, 0);
+        holder.root.add(sp);
+        holder.chatBubble = sp;
+        holder.chatBubbleTimer = 5.0;
+      }
+
+      // =====================================================================
+      // E. PROCEDURAL 3D HUMAN BUILDER (Male / Female + Expressive Face)
+      // =====================================================================
+      function createHuman(gender, isNPC, npcStyle) {
+        const root = new THREE.Group();
+        const hips = new THREE.Group();
+        hips.position.y = 0.92;
+        root.add(hips);
+
+        const skinColor = isNPC && npcStyle === 'doctor' ? 0xe5b899 : 0xc98f66;
+        const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.62 });
+
+        let shirtColor = gender === 'female' ? 0xe11d48 : 0x1e3a5f; // Thai indigo / rose blouse
+        let pantsColor = gender === 'female' ? 0x581c87 : 0x292524; // Pha Sin / dark trousers
+        if (isNPC) {
+          if (npcStyle === 'vendor') { shirtColor = 0xd97706; pantsColor = 0x7c2d12; }
+          if (npcStyle === 'doctor') { shirtColor = 0xf8fafc; pantsColor = 0x0f766e; }
+          if (npcStyle === 'police') { shirtColor = 0x785a3a; pantsColor = 0x574028; }
+          if (npcStyle === 'elder') { shirtColor = 0x4d7c0f; pantsColor = 0x451a03; }
+        }
+        const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.82 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: isNPC && npcStyle === 'elder' ? 0x9ca3af : 0x1c1411, roughness: 0.85 });
+
+        // Torso
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.25), shirtMat);
+        torso.position.y = 0.28;
+        torso.castShadow = true;
+        hips.add(torso);
+
+        // Thai Waist Cloth (Pha Khao Ma for male, Pha Sin stripe for female)
+        if (gender === 'male' && !isNPC) {
+          const sash = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.24, 0.25, 0.14, 12),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 })
+          );
+          sash.position.y = 0.03;
+          hips.add(sash);
+        } else if (gender === 'female') {
+          const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.28, 0.62, 12), pantsMat);
+          skirt.position.y = -0.28;
+          skirt.castShadow = true;
+          hips.add(skirt);
+          const goldHem = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.275, 0.285, 0.08, 12),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 })
+          );
+          goldHem.position.y = -0.55;
+          hips.add(goldHem);
+        }
+
+        // Head & Expressive Face
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 0.62, 0);
+        hips.add(headGroup);
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10), skinMat);
+        neck.position.y = 0.02;
+        headGroup.add(neck);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), skinMat);
+        head.position.y = 0.2;
+        head.scale.set(0.95, 1.04, 0.96);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        // Hair
+        const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.218, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+        hairCap.position.set(0, 0.22, -0.015);
+        headGroup.add(hairCap);
+
+        if (gender === 'female') {
+          const bun = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), hairMat);
+          bun.position.set(0, 0.26, -0.21);
+          headGroup.add(bun);
+          const flower = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055, 0), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xca8a04, emissiveIntensity: 0.2 }));
+          flower.position.set(0.1, 0.28, -0.18);
+          headGroup.add(flower);
+        }
+
+        // Expressive Face Features (+Z is front)
+        const face = {};
+        function buildEye(sx) {
+          const eg = new THREE.Group();
+          eg.position.set(sx * 0.078, 0.22, 0.175);
+          const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+          sclera.scale.set(1.15, 0.9, 0.6);
+          eg.add(sclera);
+          const iris = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshStandardMaterial({ color: 0x1e130c, roughness: 0.1 }));
+          iris.position.z = 0.016;
+          eg.add(iris);
+          const lid = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.055, 0.035), skinMat);
+          lid.position.set(0, 0.035, 0.012);
+          lid.scale.y = 0.08;
+          eg.add(lid);
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, 0.02), hairMat);
+          brow.position.set(0, 0.058, 0.018);
+          eg.add(brow);
+          headGroup.add(eg);
+          return { group: eg, lid: lid, brow: brow };
+        }
+        face.leftEye = buildEye(-1);
+        face.rightEye = buildEye(1);
+
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.06, 8), skinMat);
+        nose.position.set(0, 0.175, 0.205);
+        nose.rotation.x = Math.PI * 0.35;
+        headGroup.add(nose);
+
+        const mouth = new THREE.Mesh(
+          new THREE.BoxGeometry(0.078, 0.02, 0.02),
+          new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 })
+        );
+        mouth.position.set(0, 0.115, 0.19);
+        headGroup.add(mouth);
+        face.mouth = mouth;
+
+        const cheekMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.12 });
+        const cheekL = new THREE.Mesh(new THREE.CircleGeometry(0.038, 10), cheekMat);
+        cheekL.position.set(-0.12, 0.16, 0.17);
+        cheekL.rotation.y = -0.35;
+        headGroup.add(cheekL);
+        const cheekR = new THREE.Mesh(new THREE.CircleGeometry(0.038, 10), cheekMat);
+        cheekR.position.set(0.12, 0.16, 0.17);
+        cheekR.rotation.y = 0.35;
+        headGroup.add(cheekR);
+        face.cheekMat = cheekMat;
+
+        // Thai Woven Bamboo Hat (Ngob)
+        const hat = new THREE.Group();
+        hat.position.set(0, 0.36, 0);
+        const ngobCone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.42, 0.2, 16),
+          new THREE.MeshStandardMaterial({ color: 0xd6b072, roughness: 0.85 })
+        );
+        ngobCone.castShadow = true;
+        hat.add(ngobCone);
+        const ngobRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.41, 0.018, 6, 18),
+          new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.9 })
+        );
+        ngobRim.rotation.x = Math.PI / 2;
+        ngobRim.position.y = -0.095;
+        hat.add(ngobRim);
+        headGroup.add(hat);
+
+        if (isNPC && npcStyle === 'police') {
+          hat.visible = false;
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.12, 14), new THREE.MeshStandardMaterial({ color: 0x574028 }));
+          cap.position.y = 0.36;
+          headGroup.add(cap);
+        } else if (isNPC && npcStyle === 'doctor') {
+          hat.visible = false;
+        }
+
+        // Arms
+        function buildArm(sx) {
+          const ag = new THREE.Group();
+          ag.position.set(sx * 0.3, 0.48, 0);
+          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.065, 0.24, 10), shirtMat);
+          sleeve.position.y = -0.11;
+          sleeve.castShadow = true;
+          ag.add(sleeve);
+          const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.34, 10), skinMat);
+          fore.position.y = -0.37;
+          fore.castShadow = true;
+          ag.add(fore);
+          hips.add(ag);
+          return ag;
+        }
+        const leftArm = buildArm(-1);
+        const rightArm = buildArm(1);
+
+        // Legs
+        function buildLeg(sx) {
+          const lg = new THREE.Group();
+          lg.position.set(sx * 0.12, 0, 0);
+          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.075, 0.46, 10), pantsMat);
+          thigh.position.y = -0.23;
+          thigh.castShadow = true;
+          lg.add(thigh);
+          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.44, 10), skinMat);
+          shin.position.y = -0.66;
+          shin.castShadow = true;
+          lg.add(shin);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
+          foot.position.set(0, -0.88, 0.05);
+          lg.add(foot);
+          hips.add(lg);
+          return lg;
+        }
+        const leftLeg = buildLeg(-1);
+        const rightLeg = buildLeg(1);
+
+        return { root, hips, headGroup, hat, face, leftArm, rightArm, leftLeg, rightLeg };
+      }
+
+      function rebuildLocalPlayer() {
+        if (player.built) {
+          scene.remove(player.built.root);
+        }
+        player.built = createHuman(state.gender, false, '');
+        player.built.hat.visible = state.wearNgob;
+        player.built.root.position.copy(player.pos);
+        player.built.root.rotation.y = player.rotY;
+        scene.add(player.built.root);
+        applyEmotion(state.emotion);
+      }
+
+      function applyEmotion(emoKey) {
+        state.emotion = EMOTIONS[emoKey] ? emoKey : 'neutral';
+        const em = EMOTIONS[state.emotion];
+        const badge = document.getElementById('hud-emo-badge');
+        if (badge) badge.textContent = em.icon;
+        if (player.built && player.built.face) {
+          player.built.face.leftEye.brow.rotation.z = em.browZ;
+          player.built.face.rightEye.brow.rotation.z = -em.browZ;
+          player.built.face.mouth.scale.set(em.mx, em.my, 1);
+          player.built.face.cheekMat.opacity = em.blush;
+        }
+      }
+
+      // =====================================================================
+      // F. PROCEDURAL 3D ANIMALS (Clear Silhouettes & Proportions)
+      // =====================================================================
+      function createThaiBuffalo(name, colorHex, x, z) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.85 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 });
+        const hornMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.45 });
+
+        // Barrel body
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.92, 1.85), bodyMat);
+        body.position.set(0, 1.15, 0);
+        body.castShadow = true;
+        g.add(body);
+
+        // Thai cloth saddle on back
+        const cloth = new THREE.Mesh(
+          new THREE.BoxGeometry(1.08, 0.08, 0.72),
+          new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.8 })
+        );
+        cloth.position.set(0, 1.62, 0.05);
+        g.add(cloth);
+
+        // Thick Neck & Head (+Z front)
+        const neck = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.65, 0.55), bodyMat);
+        neck.position.set(0, 1.38, 0.95);
+        neck.rotation.x = 0.25;
+        g.add(neck);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 0.74), bodyMat);
+        head.position.set(0, 1.48, 1.38);
+        head.rotation.x = 0.28;
+        head.castShadow = true;
+        g.add(head);
+
+        // Wide Snout
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.26), darkMat);
+        snout.position.set(0, 1.32, 1.74);
+        g.add(snout);
+
+        // Iconic Long Curved Buffalo Horns (Crescent sweep!)
+        [-1, 1].forEach(function (side) {
+          const horn1 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 0.62, 8), hornMat);
+          horn1.position.set(side * 0.44, 1.72, 1.24);
+          horn1.rotation.z = -side * 1.15;
+          horn1.rotation.y = side * 0.35;
+          g.add(horn1);
+
+          const horn2 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.055, 0.52, 8), hornMat);
+          horn2.position.set(side * 0.75, 1.88, 1.05);
+          horn2.rotation.z = -side * 0.35;
+          horn2.rotation.x = -0.5;
+          g.add(horn2);
+
+          // Side-folded ears
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.14), bodyMat);
+          ear.position.set(side * 0.38, 1.54, 1.22);
+          ear.rotation.z = -side * 0.25;
+          g.add(ear);
+
+          // Eyes
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), darkMat);
+          eye.position.set(side * 0.26, 1.54, 1.54);
+          g.add(eye);
+        });
+
+        // Brass Neck Bell
+        const bell = new THREE.Mesh(
+          new THREE.ConeGeometry(0.09, 0.16, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.3 })
+        );
+        bell.position.set(0, 1.02, 1.05);
+        g.add(bell);
+
+        // 4 Legs
+        const legs = [];
+        [[-0.36, 0.65], [0.36, 0.65], [-0.36, -0.68], [0.36, -0.68]].forEach(function (p) {
+          const lg = new THREE.Group();
+          lg.position.set(p[0], 0.78, p[1]);
+          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.095, 0.78, 8), bodyMat);
+          mesh.position.y = -0.39;
+          mesh.castShadow = true;
+          lg.add(mesh);
+          const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.11, 0.12, 8), darkMat);
+          hoof.position.y = -0.74;
+          lg.add(hoof);
+          g.add(lg);
+          legs.push(lg);
+        });
+
+        // Tail
+        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.7, 6), darkMat);
+        tail.position.set(0, 1.05, -0.98);
+        tail.rotation.x = 0.22;
+        g.add(tail);
+
+        const tag = makeLabelSprite('🐃 ' + name, 'rgba(28, 20, 12, 0.85)', '#fde68a');
+        tag.position.set(0, 2.45, 0);
+        tag.scale.set(1.9, 0.44, 1);
+        g.add(tag);
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+
+        buffaloes.push({
+          name: name,
+          mesh: g,
+          legs: legs,
+          homeX: x,
+          homeZ: z,
+          rotY: Math.random() * Math.PI * 2,
+          walkPhase: 0,
+          wanderTimer: 2 + Math.random() * 3,
+          wanderDir: Math.random() * Math.PI * 2
+        });
+      }
+
+      function createChicken(x, z) {
+        const g = new THREE.Group();
+        const whiteMat = new THREE.MeshStandardMaterial({ color: Math.random() > 0.4 ? 0xf5f5f4 : 0x9a3412, roughness: 0.8 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+        const beakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b });
+
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), whiteMat);
+        body.scale.set(0.9, 0.85, 1.25);
+        body.position.y = 0.32;
+        body.castShadow = true;
+        g.add(body);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), whiteMat);
+        head.position.set(0, 0.52, 0.22);
+        g.add(head);
+
+        const comb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, 0.14), redMat);
+        comb.position.set(0, 0.65, 0.22);
+        g.add(comb);
+
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 6), beakMat);
+        beak.position.set(0, 0.5, 0.36);
+        beak.rotation.x = Math.PI / 2;
+        g.add(beak);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.18), whiteMat);
+        tail.position.set(0, 0.45, -0.26);
+        tail.rotation.x = -0.5;
+        g.add(tail);
+
+        [-0.08, 0.08].forEach(function (lx) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 6), beakMat);
+          leg.position.set(lx, 0.11, 0);
+          g.add(leg);
+        });
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+        domesticAnimals.push({ type: 'chicken', mesh: g, homeX: x, homeZ: z, dir: Math.random() * 6.28, timer: 1 + Math.random() * 2, eggReady: true });
+      }
+
+      function createPig(x, z) {
+        const g = new THREE.Group();
+        const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.72 });
+        const snoutMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.6 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.92), pinkMat);
+        body.position.y = 0.48;
+        body.castShadow = true;
+        g.add(body);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.4), pinkMat);
+        head.position.set(0, 0.56, 0.54);
+        g.add(head);
+
+        const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 10), snoutMat);
+        snout.rotation.x = Math.PI / 2;
+        snout.position.set(0, 0.5, 0.78);
+        g.add(snout);
+
+        [-0.16, 0.16].forEach(function (ex) {
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.06), pinkMat);
+          ear.position.set(ex, 0.76, 0.54);
+          ear.rotation.z = ex > 0 ? -0.4 : 0.4;
+          g.add(ear);
+        });
+
+        [[-0.18, 0.3], [0.18, 0.3], [-0.18, -0.32], [0.18, -0.32]].forEach(function (p) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.28, 8), pinkMat);
+          leg.position.set(p[0], 0.14, p[1]);
+          g.add(leg);
+        });
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+        domesticAnimals.push({ type: 'pig', mesh: g, homeX: x, homeZ: z, dir: Math.random() * 6.28, timer: 2 + Math.random() * 2 });
+      }
+
+      function createDog(x, z) {
+        const g = new THREE.Group();
+        const furMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 });
+        const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.76), furMat);
+        body.position.y = 0.48;
+        body.castShadow = true;
+        g.add(body);
+
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.56), ridgeMat);
+        ridge.position.set(0, 0.67, 0);
+        g.add(ridge);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.34), furMat);
+        head.position.set(0, 0.72, 0.42);
+        g.add(head);
+
+        [-0.1, 0.1].forEach(function (ex) {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), ridgeMat);
+          ear.position.set(ex, 0.9, 0.38);
+          g.add(ear);
+        });
+
+        [[-0.12, 0.26], [0.12, 0.26], [-0.12, -0.26], [0.12, -0.26]].forEach(function (p) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.36, 8), furMat);
+          leg.position.set(p[0], 0.18, p[1]);
+          g.add(leg);
+        });
+
+        const tag = makeLabelSprite('🐕 เจ้าด่าง', 'rgba(28, 20, 12, 0.8)', '#fde68a');
+        tag.position.set(0, 1.35, 0);
+        tag.scale.set(1.5, 0.36, 1);
+        g.add(tag);
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+        domesticAnimals.push({ type: 'dog', mesh: g, homeX: x, homeZ: z, dir: 0, timer: 2 });
+      }
+
+      function createWildAnimal(kind, x, z) {
+        const cfgMap = {
+          boar: { name: 'หมูป่า', hp: 3, loot: 'meat_boar', color: 0x3f2e21, scale: 1.0 },
+          rabbit: { name: 'กระต่ายป่า', hp: 1, loot: 'meat_rabbit', color: 0xa8a29e, scale: 0.6 },
+          fowl: { name: 'ไก่ป่า', hp: 1, loot: 'meat_fowl', color: 0xb91c1c, scale: 0.68 },
+          deer: { name: 'เก้งป่า', hp: 3, loot: 'meat_deer', color: 0xb45309, scale: 1.15 }
+        };
+        const cfg = cfgMap[kind];
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.85 });
+
+        if (kind === 'boar') {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.54, 1.05), mat);
+          b.position.y = 0.52; b.castShadow = true; g.add(b);
+          const h = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.48), mat);
+          h.position.set(0, 0.58, 0.62); g.add(h);
+          [-0.16, 0.16].forEach(function (tx) {
+            const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+            tusk.position.set(tx, 0.54, 0.88); tusk.rotation.x = 0.7; g.add(tusk);
+          });
+        } else if (kind === 'rabbit') {
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat);
+          b.scale.set(0.85, 0.85, 1.3); b.position.y = 0.26; b.castShadow = true; g.add(b);
+          const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
+          h.position.set(0, 0.42, 0.24); g.add(h);
+          [-0.07, 0.07].forEach(function (ex) {
+            const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 6), mat);
+            ear.position.set(ex, 0.64, 0.22); g.add(ear);
+          });
+        } else if (kind === 'fowl') {
+          const b = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mat);
+          b.position.y = 0.34; b.castShadow = true; g.add(b);
+          const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+          h.position.set(0, 0.52, 0.2); g.add(h);
+        } else {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 1.1), mat);
+          b.position.y = 0.88; b.castShadow = true; g.add(b);
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.55, 8), mat);
+          neck.position.set(0, 1.24, 0.48); neck.rotation.x = 0.35; g.add(neck);
+          const h = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.44), mat);
+          h.position.set(0, 1.48, 0.68); g.add(h);
+          [-0.1, 0.1].forEach(function (ax) {
+            const antler = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.34, 6), new THREE.MeshStandardMaterial({ color: 0xe7e5e4 }));
+            antler.position.set(ax, 1.72, 0.62); antler.rotation.z = -ax * 2; g.add(antler);
+          });
+          [[-0.16, 0.38], [0.16, 0.38], [-0.16, -0.38], [0.16, -0.38]].forEach(function (p) {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.68, 6), mat);
+            leg.position.set(p[0], 0.34, p[1]); g.add(leg);
+          });
+        }
+
+        // HP Bar Sprite above wild animal
+        const hpCanvas = document.createElement('canvas');
+        hpCanvas.width = 256; hpCanvas.height = 56;
+        const hpTex = new THREE.CanvasTexture(hpCanvas);
+        const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, transparent: true }));
+        hpSprite.position.set(0, kind === 'deer' ? 2.15 : 1.3, 0);
+        hpSprite.scale.set(1.6, 0.36, 1);
+        g.add(hpSprite);
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+
+        const wa = {
+          kind: kind, name: cfg.name, loot: cfg.loot,
+          hp: cfg.hp, maxHp: cfg.hp,
+          mesh: g, hpCanvas: hpCanvas, hpTex: hpTex,
+          homeX: x, homeZ: z, dir: Math.random() * 6.28, timer: 2,
+          alive: true, respawnTimer: 0
+        };
+        updateWildHpSprite(wa);
+        wildAnimals.push(wa);
+      }
+
+      function updateWildHpSprite(wa) {
+        const ctx = wa.hpCanvas.getContext('2d');
+        ctx.clearRect(0, 0, 256, 56);
+        ctx.fillStyle = 'rgba(20,10,10,0.82)';
+        roundRect(ctx, 8, 4, 240, 48, 14);
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 20px Prompt, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏹 ' + wa.name, 128, 22);
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(28, 32, 200, 12);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(28, 32, 200 * Math.max(0, wa.hp / wa.maxHp), 12);
+        wa.hpTex.needsUpdate = true;
+      }
+
+      // =====================================================================
+      // G. VEHICLE: THAI E-TAN FARM TRUCK (รถอีแต๋น)
+      // =====================================================================
+      function createEtanTruck(x, z) {
+        const g = new THREE.Group();
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+        const blueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45, metalness: 0.35 });
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.92 });
+        const metalMat = new THREE.MeshStandardMaterial({ color: 0x52525b, metalness: 0.65, roughness: 0.4 });
+
+        // Flatbed
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.25, 3.6), woodMat);
+        bed.position.set(0, 0.88, -0.2);
+        bed.castShadow = true;
+        g.add(bed);
+
+        // Wooden side rails
+        [-0.98, 0.98].forEach(function (sx) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 2.3), woodMat);
+          rail.position.set(sx, 1.3, -0.75);
+          rail.castShadow = true;
+          g.add(rail);
+        });
+        const backRail = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.62, 0.12), woodMat);
+        backRail.position.set(0, 1.3, -1.9);
+        g.add(backRail);
+
+        // Front Engine Hood (+Z front)
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 1.15), blueMat);
+        hood.position.set(0, 1.25, 1.35);
+        hood.castShadow = true;
+        g.add(hood);
+
+        // Exhaust Pipe
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 8), metalMat);
+        pipe.position.set(0.5, 1.85, 1.55);
+        g.add(pipe);
+
+        // Canopy roof
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 1.5), blueMat);
+        roof.position.set(0, 2.45, 0.35);
+        roof.castShadow = true;
+        g.add(roof);
+        [[-0.9, 1.0], [0.9, 1.0], [-0.9, -0.3], [0.9, -0.3]].forEach(function (p) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 6), metalMat);
+          post.position.set(p[0], 1.7, p[1]);
+          g.add(post);
+        });
+
+        // 4 Wheels
+        const wheels = [];
+        [[-1.1, 1.15], [1.1, 1.15], [-1.1, -1.15], [1.1, -1.15]].forEach(function (p) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.34, 14), tireMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(p[0], 0.46, p[1]);
+          w.castShadow = true;
+          g.add(w);
+          wheels.push(w);
+        });
+
+        // Headlights
+        const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        [-0.45, 0.45].forEach(function (hx) {
+          const hl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), hlMat);
+          hl.position.set(hx, 1.2, 1.94);
+          g.add(hl);
+        });
+
+        const tag = makeLabelSprite('🚜 รถอีแต๋น', 'rgba(12, 34, 52, 0.86)', '#7dd3fc');
+        tag.position.set(0, 3.0, 0);
+        tag.scale.set(2.0, 0.45, 1);
+        g.add(tag);
+
+        g.position.set(x, getTerrainHeight(x, z), z);
+        scene.add(g);
+        etanVehicle = { mesh: g, wheels: wheels, rotY: 0 };
+      }
+
+      // =====================================================================
+      // H. FURNITURE BUILDER (Thai House Decoration)
+      // =====================================================================
+      function buildFurnitureMesh(type) {
+        const g = new THREE.Group();
+        const wood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+        const bamboo = new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.85 });
+
+        if (type === 'bamboo_daybed') {
+          const top = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 1.2), bamboo);
+          top.position.y = 0.55; top.castShadow = true; g.add(top);
+          [[-0.85, -0.48], [0.85, -0.48], [-0.85, 0.48], [0.85, 0.48]].forEach(function (p) {
+            const l = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), wood);
+            l.position.set(p[0], 0.27, p[1]); g.add(l);
+          });
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.26, 0.55), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+          pillow.position.set(-0.65, 0.74, 0); g.add(pillow);
+        } else if (type === 'teak_table') {
+          const top = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.1, 14), wood);
+          top.position.y = 0.72; top.castShadow = true; g.add(top);
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.7, 10), wood);
+          leg.position.y = 0.35; g.add(leg);
+          const pot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e }));
+          pot.position.y = 0.88; g.add(pot);
+        } else if (type === 'dragon_jar') {
+          const jar = new THREE.Mesh(new THREE.SphereGeometry(0.52, 14, 12), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.35 }));
+          jar.scale.set(1, 1.25, 1); jar.position.y = 0.62; jar.castShadow = true; g.add(jar);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 8, 14), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+          rim.rotation.x = Math.PI / 2; rim.position.y = 1.22; g.add(rim);
+        } else if (type === 'lantern_stand') {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.75, 8), wood);
+          pole.position.y = 0.88; g.add(pole);
+          const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.32, 10), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.9 }));
+          lamp.position.y = 1.85; g.add(lamp);
+        } else if (type === 'orchid_pot') {
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x9a3412 }));
+          pot.position.y = 0.21; g.add(pot);
+          const flw = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: 0xd946ef }));
+          flw.position.y = 0.64; g.add(flw);
+        } else {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, 0.72), wood);
+          seat.position.y = 0.48; seat.castShadow = true; g.add(seat);
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.1), wood);
+          back.position.set(0, 0.86, -0.32); g.add(back);
+          [-0.32, 0.32].forEach(function (rx) {
+            const runner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 1.05), wood);
+            runner.position.set(rx, 0.08, 0); g.add(runner);
+          });
+        }
+        return g;
+      }
+
+      // =====================================================================
+      // I. WORLD BUILDING: THAI RURAL VILLAGE, 12 FARM PLOTS, POND, FOREST
+      // =====================================================================
+      function buildWorld() {
+        // 1. Undulating Rural Terrain
+        const groundGeo = new THREE.PlaneGeometry(180, 180, 64, 64);
+        groundGeo.rotateX(-Math.PI / 2);
+        const posAttr = groundGeo.attributes.position;
+        const colors = [];
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const vz = posAttr.getZ(i);
+          const vy = getTerrainHeight(vx, vz);
+          posAttr.setY(i, vy);
+
+          // Dirt village roads vs lush green grass vs pond mud
+          const onRoad = (Math.abs(vx) < 3.4 && vz > -28 && vz < 38) || (Math.abs(vz - 12) < 3.2 && vx > -34 && vx < 34);
+          let c = new THREE.Color(0x4d7c3f);
+          if (vy < -0.25) c.setHex(0x574c3a);
+          else if (onRoad) c.setHex(0xb08962);
+          else if ((vx + vz) % 7 > 3) c.setHex(0x5b8c47);
+          colors.push(c.r, c.g, c.b);
+        }
+        groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        groundGeo.computeVertexNormals();
+        const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }));
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // 2. Traditional Raised Thai Stilt House (เรือนไทยใต้ถุนสูง at x=0, z=-10)
+        const house = new THREE.Group();
+        house.position.set(0, 0, -10);
+        const teakMat = new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.82 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.78 });
+        const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xf59e0b, emissiveIntensity: 0.0 });
+        windowMats.push(winMat);
+
+        // Stilts
+        for (let sx = -4.5; sx <= 4.5; sx += 3) {
+          for (let sz = -3; sz <= 3; sz += 3) {
+            const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 2.5, 8), teakMat);
+            stilt.position.set(sx, 1.25, sz);
+            stilt.castShadow = true;
+            house.add(stilt);
+          }
+        }
+        // Main upper floor & walls
+        const floorDeck = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.3, 7.6), teakMat);
+        floorDeck.position.y = 2.5; floorDeck.castShadow = true; floorDeck.receiveShadow = true; house.add(floorDeck);
+        const houseBody = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.2, 6.2), teakMat);
+        houseBody.position.y = 4.25; houseBody.castShadow = true; house.add(houseBody);
+
+        // Steep Thai Gable Roof
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(7.8, 3.6, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 7.6;
+        roof.castShadow = true;
+        house.add(roof);
+
+        // Glowing Windows
+        [-2.4, 0, 2.4].forEach(function (wx) {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.15), winMat);
+          w.position.set(wx, 4.3, 3.12);
+          house.add(w);
+        });
+
+        // Wooden Lantern under house
+        const houseLamp = new THREE.PointLight(0xffb74d, 0, 18);
+        houseLamp.position.set(0, 2.2, 3.5);
+        house.add(houseLamp);
+        nightLights.push(houseLamp);
+
+        scene.add(house);
+        colliders.push({ x: 0, z: -10, r: 3.2 });
+
+        // 3. Rice Barn (ยุ้งข้าว) & Spirit House (ศาลพระภูมิ)
+        const barn = new THREE.Group();
+        barn.position.set(13, 0, -10);
+        const barnBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.8, 3.8), teakMat);
+        barnBody.position.y = 2.4; barnBody.castShadow = true; barn.add(barnBody);
+        const barnRoof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.2, 4), roofMat);
+        barnRoof.rotation.y = Math.PI / 4; barnRoof.position.y = 4.9; barn.add(barnRoof);
+        [[-1.8, -1.5], [1.8, -1.5], [-1.8, 1.5], [1.8, 1.5]].forEach(function (p) {
+          const s = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.2, 8), teakMat);
+          s.position.set(p[0], 0.6, p[1]); barn.add(s);
+        });
+        scene.add(barn);
+        colliders.push({ x: 13, z: -10, r: 2.5 });
+
+        // 4. 12 Farm Plots (East Side: 2 columns x 6 rows / 4x3 grid at x=12..27, z=2..18)
+        let plotIdx = 0;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 4; c++) {
+            const px = 11.5 + c * 4.2;
+            const pz = 2.5 + r * 4.4;
+            const pg = new THREE.Group();
+            pg.position.set(px, 0.04, pz);
+
+            const soilMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.95 });
+            const soil = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.16, 3.3), soilMat);
+            soil.receiveShadow = true;
+            pg.add(soil);
+
+            // Wooden border frame
+            const borderMat = new THREE.MeshStandardMaterial({ color: 0x8c5a32, roughness: 0.9 });
+            const rim = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.12, 3.55), borderMat);
+            rim.position.y = -0.04;
+            pg.add(rim);
+
+            const cropGroup = new THREE.Group();
+            pg.add(cropGroup);
+            scene.add(pg);
+
+            farmPlots.push({
+              id: plotIdx++,
+              x: px, z: pz,
+              soilMat: soilMat,
+              cropGroup: cropGroup,
+              stage: 0, // 0: empty, 1: sown (needs water), 2: watered/growing, 3: ready to harvest
+              seedKey: 'rice',
+              timer: 0
+            });
+          }
+        }
+
+        // Waterwheel near farm
+        waterwheelGroup = new THREE.Group();
+        waterwheelGroup.position.set(29, 1.6, 8);
+        const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 8, 16), teakMat);
+        waterwheelGroup.add(wheelRing);
+        for (let a = 0; a < 8; a++) {
+          const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.0, 0.1), teakMat);
+          spoke.rotation.z = (a * Math.PI) / 4;
+          waterwheelGroup.add(spoke);
+        }
+        scene.add(waterwheelGroup);
+
+        // 5. Animal Pen & Corral (West Side: x=-16..-26, z=0..16)
+        const fenceMat = new THREE.MeshStandardMaterial({ color: 0x784421, roughness: 0.9 });
+        for (let fz = -2; fz <= 16; fz += 3) {
+          const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.3, 6), fenceMat);
+          pL.position.set(-28, 0.65, fz); scene.add(pL);
+        }
+        for (let fx = -28; fx <= -12; fx += 3) {
+          const pT = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.3, 6), fenceMat);
+          pT.position.set(fx, 0.65, -2); scene.add(pT);
+        }
+
+        // 3 Rideable Thai Buffaloes
+        createThaiBuffalo('เจ้าทุย', 0x3b3836, -16, 4);
+        createThaiBuffalo('เจ้าเผือก', 0xd6b49c, -21, 9);
+        createThaiBuffalo('เจ้าดำ', 0x262626, -15, 13);
+
+        // 5 Chickens, 3 Pigs, 1 Thai Ridgeback Dog
+        for (let i = 0; i < 5; i++) createChicken(-14 - Math.random() * 6, -6 - Math.random() * 5);
+        for (let i = 0; i < 3; i++) createPig(-22 - Math.random() * 4, 2 + Math.random() * 8);
+        createDog(-5, 4);
+
+        // E-tan Farm Truck parked near house
+        createEtanTruck(-7.5, 11);
+
+        // 6. Lotus Pond & Wooden Fishing Pier (South: z=36..68)
+        const waterMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(18.5, 32),
+          new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.88 })
+        );
+        waterMesh.rotation.x = -Math.PI / 2;
+        waterMesh.position.set(0, -0.22, 54);
+        scene.add(waterMesh);
+
+        // Wooden Pier
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.25, 10), teakMat);
+        pier.position.set(0, 0.3, 41.2);
+        pier.castShadow = true; pier.receiveShadow = true;
+        scene.add(pier);
+
+        // Lotus Leaves & Pink Lotus Flowers
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
+        const lotusMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xbe185d, emissiveIntensity: 0.2 });
+        for (let i = 0; i < 18; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 5 + Math.random() * 10;
+          const lx = Math.cos(ang) * rad;
+          const lz = 54 + Math.sin(ang) * rad;
+          if (Math.abs(lx) < 3.5 && lz < 47) continue;
+          const leaf = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.04, 12), leafMat);
+          leaf.position.set(lx, -0.18, lz);
+          scene.add(leaf);
+          if (i % 2 === 0) {
+            const flw = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.3, 7), lotusMat);
+            flw.position.set(lx, -0.02, lz);
+            scene.add(flw);
+          }
+        }
+
+        // 7. Sugar Palms, Bamboo Groves, Banana Trees & Haystacks (Lush Rural Atmosphere)
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 });
+        const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x2e6f33, roughness: 0.82 });
+        const bambooMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.7 });
+
+        function addPalmTree(tx, tz) {
+          const h = 7.5 + Math.random() * 4.5;
+          const tg = new THREE.Group();
+          const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, h, 8), trunkMat);
+          tr.position.y = h / 2; tr.castShadow = true; tg.add(tr);
+          for (let f = 0; f < 6; f++) {
+            const frond = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.8, 5), palmLeafMat);
+            frond.position.y = h;
+            frond.rotation.z = 1.05;
+            frond.rotation.y = (f * Math.PI) / 3;
+            tg.add(frond);
+          }
+          tg.position.set(tx, getTerrainHeight(tx, tz), tz);
+          scene.add(tg);
+          colliders.push({ x: tx, z: tz, r: 0.55 });
+        }
+
+        function addBambooClump(bx, bz) {
+          const bg = new THREE.Group();
+          for (let k = 0; k < 5; k++) {
+            const bh = 5.5 + Math.random() * 4;
+            const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, bh, 6), bambooMat);
+            stalk.position.set((Math.random() - 0.5) * 1.2, bh / 2, (Math.random() - 0.5) * 1.2);
+            stalk.rotation.z = (Math.random() - 0.5) * 0.15;
+            stalk.castShadow = true;
+            bg.add(stalk);
+          }
+          const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), palmLeafMat);
+          crown.position.y = 6.2;
+          bg.add(crown);
+          bg.position.set(bx, getTerrainHeight(bx, bz), bz);
+          scene.add(bg);
+          colliders.push({ x: bx, z: bz, r: 0.85 });
+        }
+
+        // Ring of palms & North Bamboo Hunting Forest
+        for (let i = 0; i < 36; i++) {
+          const ang = (i / 36) * Math.PI * 2 + Math.random() * 0.15;
+          const r = 30 + Math.random() * 34;
+          const tx = Math.cos(ang) * r;
+          const tz = Math.sin(ang) * r;
+          if (Math.hypot(tx, tz - 54) < 20) continue;
+          addPalmTree(tx, tz);
+        }
+        for (let i = 0; i < 24; i++) {
+          const bx = (Math.random() - 0.5) * 76;
+          const bz = -24 - Math.random() * 38;
+          addBambooClump(bx, bz);
+        }
+
+        // Haystacks
+        const hayMat = new THREE.MeshStandardMaterial({ color: 0xd9a74a, roughness: 0.95 });
+        [[28, -4], [-25, -14], [22, 24]].forEach(function (hp) {
+          const hay = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.4, 10), hayMat);
+          hay.position.set(hp[0], 1.2, hp[1]);
+          hay.castShadow = true;
+          scene.add(hay);
+        });
+
+        // Wild Hunting Animals in North Forest (z = -28..-54)
+        createWildAnimal('boar', -12, -34);
+        createWildAnimal('boar', 14, -42);
+        createWildAnimal('rabbit', -4, -30);
+        createWildAnimal('rabbit', 8, -33);
+        createWildAnimal('fowl', -18, -38);
+        createWildAnimal('deer', 2, -46);
+
+        // 8. 4 Living Thai Village NPCs
+        const npcDefs = [
+          {
+            id: 'pabua', name: 'ป้าบัว', role: 'แม่ค้าตลาดหมู่บ้าน', avatar: '👩🏽',
+            gender: 'female', style: 'vendor', x: 7, z: 16,
+            speech: 'อ้าวหลานเอ๊ย! เก็บข้าว ผัก ไข่ไก่ ปลา หรือเนื้อสัตว์มาได้เท่าไหร่ เอามาขายป้าได้หมดเลยนะ ป้าให้ราคาดี!'
+          },
+          {
+            id: 'morfah', name: 'หมอฟ้า', role: 'หมออนามัยประจำหมู่บ้าน', avatar: '👩🏻‍⚕️',
+            gender: 'female', style: 'doctor', x: -7, z: 18,
+            speech: 'ทำงานกลางแดดเหนื่อยไหมคะ? ให้หมอตรวจและเติมพลังกายให้เต็ม 100% ฟรีเลยค่ะ!'
+          },
+          {
+            id: 'lungsomchai', name: 'ลุงสมชาย', role: 'ผู้ใหญ่บ้านไทบ้าน', avatar: '👴🏽',
+            gender: 'male', style: 'elder', x: 5, z: -2,
+            speech: 'ยินดีต้อนรับสู่หมู่บ้านเฮาเด้อ! ทำนาทางทิศตะวันออก ขี่ควายทิศตะวันตก ตกปลาบึงบัวทิศใต้ ล่าสัตว์ป่าไผ่ทิศเหนือ ม่วนหลายๆ!'
+          },
+          {
+            id: 'police', name: 'ผู้กองเข้ม', role: 'ตำรวจชุมชนสายตรวจ', avatar: '👮🏽‍♂️',
+            gender: 'male', style: 'police', x: -5, z: 26,
+            speech: 'หมู่บ้านสงบสุขดีมากครับ! ระวังเวลายิงหนังสติ๊ก ให้ไปล่าสัตว์เฉพาะในป่าไผ่ทางทิศเหนือนะครับ'
+          }
+        ];
+
+        npcDefs.forEach(function (d) {
+          const built = createHuman(d.gender, true, d.style);
+          const tag = makeLabelSprite(d.avatar + ' ' + d.name, 'rgba(30, 20, 12, 0.88)', '#fcd34d');
+          tag.position.set(0, 2.25, 0);
+          tag.scale.set(2.0, 0.45, 1);
+          built.root.add(tag);
+          built.root.position.set(d.x, getTerrainHeight(d.x, d.z), d.z);
+          scene.add(built.root);
+          npcs.push(Object.assign({}, d, {
+            built: built, mesh: built.root,
+            homeX: d.x, homeZ: d.z,
+            walkPhase: 0, timer: 2 + Math.random() * 3,
+            dir: Math.random() * 6.28, moving: false,
+            chatBubble: null, chatBubbleTimer: 0
+          }));
+        });
+
+        // 9. Night Fireflies Particles
+        const ffCount = 120;
+        const ffPos = new Float32Array(ffCount * 3);
+        for (let i = 0; i < ffCount; i++) {
+          ffPos[i * 3] = (Math.random() - 0.5) * 90;
+          ffPos[i * 3 + 1] = 1.2 + Math.random() * 4.5;
+          ffPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+        }
+        const ffGeo = new THREE.BufferGeometry();
+        ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+        firefliesPoints = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: 0xfef08a, size: 0.35, transparent: true, opacity: 0.0 }));
+        scene.add(firefliesPoints);
+
+        // 10. 3D Highlight Ring & Floating Target Label
+        highlightRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, 1.22, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        highlightRing.rotation.x = -Math.PI / 2;
+        highlightRing.visible = false;
+        scene.add(highlightRing);
+
+        // 11. Decor Ghost Mesh
+        rebuildDecorGhost();
+      }
+
+      // =====================================================================
+      // J. FARMING VISUALS & ACTIONS (12 Plots, 6 Crops)
+      // =====================================================================
+      function rebuildPlotVisual(plot) {
+        while (plot.cropGroup.children.length > 0) {
+          plot.cropGroup.remove(plot.cropGroup.children[0]);
+        }
+        plot.soilMat.color.setHex(plot.stage >= 2 ? 0x3b2210 : 0x6b4423);
+        if (plot.stage === 0) return;
+
+        const seed = SEEDS[plot.seedKey] || SEEDS.rice;
+        const scale = plot.stage === 1 ? 0.32 : (plot.stage === 2 ? 0.68 : 1.0);
+        const greenMat = new THREE.MeshStandardMaterial({ color: plot.stage === 3 && plot.seedKey === 'rice' ? 0xeab308 : 0x16a34a, roughness: 0.8 });
+
+        for (let rx = -1; rx <= 1; rx++) {
+          for (let rz = -1; rz <= 1; rz++) {
+            const ox = rx * 0.88;
+            const oz = rz * 0.88;
+            const stem = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.95 * scale, 5), greenMat);
+            stem.position.set(ox, 0.45 * scale, oz);
+            plot.cropGroup.add(stem);
+
+            if (plot.stage === 3) {
+              let fruit = null;
+              if (plot.seedKey === 'rice') {
+                fruit = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xa16207, emissiveIntensity: 0.35 }));
+                fruit.position.set(ox, 0.95, oz);
+              } else if (plot.seedKey === 'chili') {
+                fruit = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.35 }));
+                fruit.position.set(ox + 0.1, 0.65, oz);
+              } else if (plot.seedKey === 'melon') {
+                fruit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+                fruit.position.set(ox, 0.24, oz);
+              } else if (plot.seedKey === 'pumpkin') {
+                fruit = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.25 }));
+                fruit.scale.set(1.15, 0.82, 1.15);
+                fruit.position.set(ox, 0.24, oz);
+              } else if (plot.seedKey === 'corn') {
+                fruit = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xa16207, emissiveIntensity: 0.35 }));
+                fruit.position.set(ox + 0.1, 0.8, oz);
+              } else if (plot.seedKey === 'cabbage') {
+                fruit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x15803d, emissiveIntensity: 0.25 }));
+                fruit.position.set(ox, 0.24, oz);
+              }
+              if (fruit) plot.cropGroup.add(fruit);
+            }
+          }
+        }
+      }
+
+      // =====================================================================
+      // K. LIGHTING PHASES (Day / Golden Hour / Night)
+      // =====================================================================
+      function applyTimePhase(phase) {
+        state.timePhase = phase % 3;
+        const lbl = document.getElementById('hud-time-text');
+        if (state.timePhase === 0) {
+          state.timeOfDay = 10.5;
+          scene.background = new THREE.Color(0x7dd3fc);
+          scene.fog = new THREE.FogExp2(0x93c5fd, 0.0085);
+          hemiLight.color.setHex(0xe0f2fe); hemiLight.groundColor.setHex(0x4d7c3f); hemiLight.intensity = 0.85;
+          sunLight.color.setHex(0xfffbeb); sunLight.intensity = 1.25; sunLight.position.set(35, 52, 24);
+          if (firefliesPoints) firefliesPoints.material.opacity = 0;
+          nightLights.forEach(function (l) { l.intensity = 0; });
+          windowMats.forEach(function (m) { m.emissiveIntensity = 0; });
+          if (lbl) lbl.textContent = '☀️ กลางวัน';
+        } else if (state.timePhase === 1) {
+          state.timeOfDay = 17.5;
+          scene.background = new THREE.Color(0xfb923c);
+          scene.fog = new THREE.FogExp2(0xfdba74, 0.0105);
+          hemiLight.color.setHex(0xfde68a); hemiLight.groundColor.setHex(0x451a03); hemiLight.intensity = 0.72;
+          sunLight.color.setHex(0xff7e33); sunLight.intensity = 1.35; sunLight.position.set(-48, 16, 18);
+          if (firefliesPoints) firefliesPoints.material.opacity = 0.25;
+          nightLights.forEach(function (l) { l.intensity = 0.9; });
+          windowMats.forEach(function (m) { m.emissiveIntensity = 0.45; });
+          if (lbl) lbl.textContent = '🌅 ยามเย็น';
+        } else {
+          state.timeOfDay = 22.0;
+          scene.background = new THREE.Color(0x0b1120);
+          scene.fog = new THREE.FogExp2(0x0f172a, 0.0125);
+          hemiLight.color.setHex(0x334155); hemiLight.groundColor.setHex(0x090d16); hemiLight.intensity = 0.45;
+          sunLight.color.setHex(0x93c5fd); sunLight.intensity = 0.4; sunLight.position.set(-20, 42, -25);
+          if (firefliesPoints) firefliesPoints.material.opacity = 0.92;
+          nightLights.forEach(function (l) { l.intensity = 2.2; });
+          windowMats.forEach(function (m) { m.emissiveIntensity = 0.95; });
+          if (lbl) lbl.textContent = '🌙 กลางคืน';
+        }
+      }
+
+      // =====================================================================
+      // L. SAVE & LOAD SYSTEM (JSON EXPORT/IMPORT + LOCALSTORAGE AUTO-SAVE)
+      // =====================================================================
+      function buildSaveObject() {
+        const invCounts = {};
+        Object.keys(inventory).forEach(function (k) { invCounts[k] = inventory[k].count; });
+        return {
+          version: 1,
+          savedAt: new Date().toISOString(),
+          nickname: state.nickname,
+          gender: state.gender,
+          wearNgob: state.wearNgob,
+          emotion: state.emotion,
+          money: state.money,
+          stamina: Math.round(state.stamina),
+          x: Number(player.pos.x.toFixed(2)),
+          z: Number(player.pos.z.toFixed(2)),
+          timePhase: state.timePhase,
+          timeOfDay: state.timeOfDay,
+          inventory: invCounts,
+          farmPlots: farmPlots.map(function (p) {
+            return { id: p.id, stage: p.stage, seedKey: p.seedKey, timer: Number(p.timer.toFixed(1)) };
+          }),
+          furniture: placedFurniture.map(function (f) {
+            return { type: f.type, x: Number(f.mesh.position.x.toFixed(2)), y: Number(f.mesh.position.y.toFixed(2)), z: Number(f.mesh.position.z.toFixed(2)), rotY: Number(f.mesh.rotation.y.toFixed(2)) };
+          })
+        };
+      }
+
+      function applySaveObject(data) {
+        if (!data || typeof data !== 'object') throw new Error('รูปแบบไฟล์เซฟไม่ถูกต้อง');
+        // Dismount safely first
+        if (state.mode === 'RIDE_BUFFALO' || state.mode === 'DRIVE_ETAN' || state.mode === 'DECORATE') {
+          state.mode = 'WALK';
+          state.activeBuffalo = null;
+          document.getElementById('decor-bar').classList.add('hidden');
+          if (decorGhost) decorGhost.visible = false;
+        }
+
+        if (typeof data.nickname === 'string' && data.nickname.trim()) {
+          state.nickname = data.nickname.trim().slice(0, 16);
+          const ni = document.getElementById('nickname-input');
+          if (ni) ni.value = state.nickname;
+        }
+        if (data.gender === 'male' || data.gender === 'female') {
+          state.gender = data.gender;
+          updateGenderButtonsUI();
+        }
+        if (typeof data.wearNgob === 'boolean') state.wearNgob = data.wearNgob;
+        if (typeof data.emotion === 'string' && EMOTIONS[data.emotion]) state.emotion = data.emotion;
+        if (typeof data.money === 'number' && !isNaN(data.money)) state.money = Math.max(0, Math.round(data.money));
+        if (typeof data.stamina === 'number' && !isNaN(data.stamina)) state.stamina = Math.max(5, Math.min(100, data.stamina));
+
+        if (typeof data.x === 'number' && typeof data.z === 'number') {
+          player.pos.x = Math.max(-75, Math.min(75, data.x));
+          player.pos.z = Math.max(-75, Math.min(75, data.z));
+          player.pos.y = getTerrainHeight(player.pos.x, player.pos.z);
+        }
+
+        if (typeof data.timePhase === 'number') applyTimePhase(data.timePhase);
+
+        if (data.inventory && typeof data.inventory === 'object') {
+          Object.keys(inventory).forEach(function (k) {
+            if (typeof data.inventory[k] === 'number') {
+              inventory[k].count = Math.max(0, Math.floor(data.inventory[k]));
+            }
+          });
+        }
+
+        if (Array.isArray(data.farmPlots)) {
+          data.farmPlots.forEach(function (fp, idx) {
+            const targetPlot = farmPlots[idx];
+            if (!targetPlot) return;
+            targetPlot.stage = [0, 1, 2, 3].includes(fp.stage) ? fp.stage : 0;
+            targetPlot.seedKey = SEEDS[fp.seedKey] ? fp.seedKey : 'rice';
+            targetPlot.timer = typeof fp.timer === 'number' ? fp.timer : 0;
+            rebuildPlotVisual(targetPlot);
+          });
+        }
+
+        // Rebuild 3D Placed Furniture
+        while (placedFurniture.length > 0) {
+          const old = placedFurniture.pop();
+          scene.remove(old.mesh);
+        }
+        if (Array.isArray(data.furniture)) {
+          data.furniture.forEach(function (f) {
+            if (!FURNITURE_CATALOG[f.type]) return;
+            const m = buildFurnitureMesh(f.type);
+            m.position.set(f.x || 0, typeof f.y === 'number' ? f.y : getTerrainHeight(f.x || 0, f.z || 0), f.z || 0);
+            m.rotation.y = f.rotY || 0;
+            scene.add(m);
+            placedFurniture.push({ type: f.type, mesh: m });
+          });
+        }
+
+        rebuildLocalPlayer();
+        updateHUD();
+        updateInteractButtonUI();
+      }
+
+      function saveToLocalStorage(silent) {
+        try {
+          const obj = buildSaveObject();
+          localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(obj));
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const ss = String(now.getSeconds()).padStart(2, '0');
+          const el = document.getElementById('last-save-time');
+          if (el) el.textContent = hh + ':' + mm + ':' + ss;
+          if (!silent) {
+            Sound.coin();
+            showToast('บันทึกเซฟลงเบราว์เซอร์เรียบร้อย!', '💾');
+          }
+        } catch (e) {
+          if (!silent) showToast('ไม่สามารถเซฟลง LocalStorage ได้', '⚠️');
+        }
+      }
+
+      function exportSaveJSON() {
+        try {
+          const obj = buildSaveObject();
+          const now = new Date();
+          const ymd = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
+          const filename = 'thaibaan_save_' + ymd + '.json';
+          const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          Sound.harvest();
+          showToast('ดาวน์โหลดไฟล์ ' + filename + ' แล้ว!', '⬇️');
+        } catch (e) {
+          showToast('ดาวน์โหลดไฟล์เซฟไม่สำเร็จ', '⚠️');
+        }
+      }
+
+      // =====================================================================
+      // M. VILLAGE CHAT (ONLINE REAL-TIME & OFFLINE NPC REPLIES)
+      // =====================================================================
+      const OFFLINE_NPC_REPLIES = [
+        { name: 'ลุงสมชาย', icon: '👴🏽', npcId: 'lungsomchai', replies: ['เอ้า ม่วนๆ เด้อหลาน! มื้อนี้อากาศดีหลาย', 'ไปเบิ่งทุ่งนาทางทิศตะวันออกแหน่เด้อ ข้าวกำลังงาม!', 'ขี่ควายเล่นรอบหมู่บ้านก็ม่วนดีเด้อหลาน'] },
+        { name: 'ป้าบัว', icon: '👩🏽', npcId: 'pabua', replies: ['มีผักมีปลาเอามาขายป้าเด้อ ป้าให้ราคาดี!', 'จ้าหลานเอ๊ย! มื้อนี้ตลาดคึกคักขนาดเลย', 'ปลูกแตงโมกับฟักทองขายได้ราคาดีเด้อหลาน'] },
+        { name: 'หมอฟ้า', icon: '👩🏻‍⚕️', npcId: 'morfah', replies: ['อย่าลืมพักผ่อนดื่มน้ำเยอะๆ นะคะ เหนื่อยมาหาหมอได้ฟรีเลย!', 'สวัสดีค่ะ วันนี้สุขภาพแข็งแรงดีไหมคะ?'] },
+        { name: 'ผู้กองเข้ม', icon: '👮🏽‍♂️', npcId: 'police', replies: ['รับทราบครับ! หมู่บ้านเราปลอดภัย 100% ครับ', 'จะไปล่าสัตว์ป่าอย่าลืมไปทางป่าไผ่ทิศเหนือนะครับ!'] }
+      ];
+
+      function formatTimeHHMM(ts) {
+        const d = new Date(ts || Date.now());
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      }
+
+      function renderChatMessages(msgs) {
+        const box = document.getElementById('chat-messages');
+        if (!box) return;
+        if (!msgs || !msgs.length) {
+          box.innerHTML = '<div class="text-amber-200/60 text-center py-4">ยังไม่มีข้อความ ลองทักทายดูสิ!</div>';
+          return;
+        }
+        box.innerHTML = '';
+        msgs.forEach(function (m) {
+          const isMe = m.senderId === Net.playerId;
+          const isNpc = m.senderId && m.senderId.indexOf('npc_') === 0;
+          const row = document.createElement('div');
+          row.className = 'p-2 rounded-xl ' + (isMe ? 'bg-amber-500/20 border border-amber-400/40' : (isNpc ? 'bg-emerald-500/15 border border-emerald-400/35' : 'bg-white/5 border border-white/10'));
+
+          const head = document.createElement('div');
+          head.className = 'flex items-center justify-between text-[10px] mb-0.5';
+          const nSpan = document.createElement('span');
+          nSpan.className = 'font-bold ' + (isMe ? 'text-amber-300' : (isNpc ? 'text-emerald-300' : 'text-sky-300'));
+          nSpan.textContent = m.senderName || 'ชาวไทบ้าน';
+          const tSpan = document.createElement('span');
+          tSpan.className = 'text-amber-200/50';
+          tSpan.textContent = formatTimeHHMM(m.createdAt);
+          head.appendChild(nSpan);
+          head.appendChild(tSpan);
+
+          const body = document.createElement('div');
+          body.className = 'text-amber-50 break-words';
+          body.textContent = m.text || '';
+
+          row.appendChild(head);
+          row.appendChild(body);
+          box.appendChild(row);
+        });
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function sendChatMessage(rawText) {
+        const clean = (rawText || '').trim().slice(0, 100);
+        if (!clean) return;
+        Sound.chat();
+        const now = Date.now();
+        state.lastChatText = clean;
+        state.lastChatTime = now;
+
+        // Show 3D Chat Bubble above local player
+        if (player.built) {
+          show3DChatBubbleOn({ root: player.built.root, get chatBubble() { return player.chatBubble; }, set chatBubble(v) { player.chatBubble = v; }, set chatBubbleTimer(v) { player.chatBubbleTimer = v; } }, clean, 2.75);
+        }
+
+        const msgObj = {
+          senderId: Net.playerId,
+          senderName: state.nickname,
+          text: clean,
+          createdAt: now
+        };
+
+        if (state.playMode === 'online' && Net.connected && Net.db) {
+          Net.db.collection('village_chat').add(msgObj).catch(function (err) {
+            console.warn('[Chat send error]', err);
+            showToast('ส่งข้อความออนไลน์ไม่สำเร็จ', '⚠️');
+          });
+          publishPlayerState(true);
+        } else {
+          // Offline mode: append local message + fun Thai Baan NPC reply!
+          Net.chatMessages.push(msgObj);
+          renderChatMessages(Net.chatMessages.slice(-45));
+
+          setTimeout(function () {
+            if (state.playMode !== 'offline') return;
+            const pick = OFFLINE_NPC_REPLIES[Math.floor(Math.random() * OFFLINE_NPC_REPLIES.length)];
+            let replyText = pick.replies[Math.floor(Math.random() * pick.replies.length)];
+            if (clean.indexOf('สวัสดี') !== -1) replyText = 'สวัสดีจ้า ' + state.nickname + '! มื้อนี้ไปเฮ็ดหยังดีน้อ?';
+            else if (clean.indexOf('นา') !== -1 || clean.indexOf('ปลูก') !== -1) replyText = 'ไปช่วยกันหว่านข้าว รดน้ำทางทิศตะวันออกเลยเด้อ!';
+            else if (clean.indexOf('ควาย') !== -1) replyText = 'เจ้าทุยกับเจ้าเผือกรออยู่ที่คอกทิศตะวันตกเด้อ ไปขี่เล่นเลย!';
+            else if (clean.indexOf('ล่า') !== -1) replyText = 'ป่าไผ่ทิศเหนือมีหมูป่ากับเก้งป่าหลายตัว ระวังโตเด้อ!';
+            else if (clean.indexOf('ขาย') !== -1) replyText = 'เอามาขายที่ป้าบัวได้เลยจ้า ให้ราคาดีแน่นอน!';
+
+            Net.chatMessages.push({
+              senderId: 'npc_' + pick.npcId,
+              senderName: pick.icon + ' ' + pick.name,
+              text: replyText,
+              createdAt: Date.now()
+            });
+            renderChatMessages(Net.chatMessages.slice(-45));
+            // Also show 3D bubble above that NPC
+            const npcObj = npcs.find(function (n) { return n.id === pick.npcId; });
+            if (npcObj) {
+              show3DChatBubbleOn({
+                root: npcObj.mesh,
+                get chatBubble() { return npcObj.chatBubble; },
+                set chatBubble(v) { npcObj.chatBubble = v; },
+                set chatBubbleTimer(v) { npcObj.chatBubbleTimer = v; }
+              }, replyText, 2.85);
+            }
+          }, 750);
+        }
+      }
+
+      // =====================================================================
+      // N. REMOTE ONLINE PLAYERS SYNC (3D Avatars + 3D Chat Bubbles + 20s Timeout)
+      // =====================================================================
+      function syncRemotePlayersData(list) {
+        const now = Date.now();
+        const freshMap = {};
+        const activeList = [];
+
+        for (let i = 0; i < list.length; i++) {
+          const p = list[i];
+          if (!p || !p.id) continue;
+          // Auto-ignore players disconnected > 20s
+          if (p.id !== Net.playerId && p.lastSeen && (now - p.lastSeen > 20000)) continue;
+          activeList.push(p);
+          if (p.id === Net.playerId) continue;
+          freshMap[p.id] = p;
+
+          let rp = remotePlayers[p.id];
+          if (!rp || rp.gender !== (p.gender || 'male')) {
+            if (rp) scene.remove(rp.built.root);
+            const built = createHuman(p.gender || 'male', false, '');
+            const tag = makeLabelSprite('🌐 ' + (p.name || 'ชาวไทบ้าน'), 'rgba(10, 32, 26, 0.88)', '#6ee7b7');
+            tag.position.set(0, 2.22, 0);
+            tag.scale.set(2.0, 0.44, 1);
+            built.root.add(tag);
+            built.root.position.set(p.x || 0, p.y || 0, p.z || 0);
+            scene.add(built.root);
+            rp = {
+              id: p.id,
+              gender: p.gender || 'male',
+              name: p.name || 'ชาวไทบ้าน',
+              built: built,
+              targetPos: new THREE.Vector3(p.x || 0, p.y || 0, p.z || 0),
+              targetRotY: p.rotY || 0,
+              mode: p.mode || 'WALK',
+              moving: !!p.moving,
+              sprinting: !!p.sprinting,
+              walkPhase: 0,
+              lastSeen: p.lastSeen || now,
+              lastChatTime: p.lastChatTime || 0,
+              chatBubble: null,
+              chatBubbleTimer: 0
+            };
+            remotePlayers[p.id] = rp;
+          } else {
+            rp.targetPos.set(p.x || 0, p.y || 0, p.z || 0);
+            rp.targetRotY = p.rotY || 0;
+            rp.mode = p.mode || 'WALK';
+            rp.moving = !!p.moving;
+            rp.sprinting = !!p.sprinting;
+            rp.lastSeen = p.lastSeen || now;
+
+            // Trigger 3D chat bubble if remote player sent a new message
+            if (p.lastChat && p.lastChatTime && p.lastChatTime > rp.lastChatTime && (now - p.lastChatTime < 8000)) {
+              rp.lastChatTime = p.lastChatTime;
+              show3DChatBubbleOn({
+                root: rp.built.root,
+                get chatBubble() { return rp.chatBubble; },
+                set chatBubble(v) { rp.chatBubble = v; },
+                set chatBubbleTimer(v) { rp.chatBubbleTimer = v; }
+              }, p.lastChat, 2.85);
+            }
+          }
+
+          if (rp.built.hat) rp.built.hat.visible = p.wearNgob !== false;
+          const em = EMOTIONS[p.emotion] || EMOTIONS.neutral;
+          if (rp.built.face) {
+            rp.built.face.leftEye.brow.rotation.z = em.browZ;
+            rp.built.face.rightEye.brow.rotation.z = -em.browZ;
+            rp.built.face.mouth.scale.set(em.mx, em.my, 1);
+            rp.built.face.cheekMat.opacity = em.blush;
+          }
+        }
+
+        // Remove stale or disconnected remote players
+        Object.keys(remotePlayers).forEach(function (uid) {
+          if (!freshMap[uid]) {
+            scene.remove(remotePlayers[uid].built.root);
+            delete remotePlayers[uid];
+          }
+        });
+
+        Net.onlinePlayersList = activeList;
+        updateModeUI();
+        renderPlayersListModal();
+      }
+
+      function updateRemotePlayers(dt, elapsed) {
+        const now = Date.now();
+        Object.keys(remotePlayers).forEach(function (uid) {
+          const rp = remotePlayers[uid];
+          if (now - rp.lastSeen > 20000) {
+            scene.remove(rp.built.root);
+            delete remotePlayers[uid];
+            return;
+          }
+          rp.built.root.position.lerp(rp.targetPos, Math.min(1, dt * 10));
+          rp.built.root.rotation.y = lerpAngle(rp.built.root.rotation.y, rp.targetRotY, Math.min(1, dt * 10));
+
+          if (rp.mode === 'RIDE_BUFFALO' || rp.mode === 'DRIVE_ETAN') {
+            rp.built.leftLeg.rotation.x = -1.1;
+            rp.built.rightLeg.rotation.x = -1.1;
+            rp.built.leftArm.rotation.x = -0.65;
+            rp.built.rightArm.rotation.x = -0.65;
+          } else if (rp.moving) {
+            rp.walkPhase += dt * (rp.sprinting ? 13 : 8.5);
+            rp.built.leftLeg.rotation.x = Math.sin(rp.walkPhase) * 0.65;
+            rp.built.rightLeg.rotation.x = -Math.sin(rp.walkPhase) * 0.65;
+            rp.built.leftArm.rotation.x = -Math.sin(rp.walkPhase) * 0.55;
+            rp.built.rightArm.rotation.x = Math.sin(rp.walkPhase) * 0.55;
+          } else {
+            rp.built.leftLeg.rotation.x *= 0.85;
+            rp.built.rightLeg.rotation.x *= 0.85;
+            rp.built.leftArm.rotation.x *= 0.85;
+            rp.built.rightArm.rotation.x *= 0.85;
+            rp.built.hips.position.y = 0.92 + Math.sin(elapsed * 2.2) * 0.015;
+          }
+
+          if (rp.chatBubble && rp.chatBubbleTimer > 0) {
+            rp.chatBubbleTimer -= dt;
+            if (rp.chatBubbleTimer <= 0) {
+              rp.built.root.remove(rp.chatBubble);
+              rp.chatBubble = null;
+            }
+          }
+        });
+      }
+
+      // =====================================================================
+      // O. CONTEXTUAL INTERACTION SYSTEM (Find Nearest Target + Execute)
+      // =====================================================================
+      function findNearestTarget() {
+        if (state.mode === 'RIDE_BUFFALO') {
+          return { type: 'DISMOUNT_BUFFALO', icon: '⬇️', label: 'ลงจากควาย [E]' };
+        }
+        if (state.mode === 'DRIVE_ETAN') {
+          return { type: 'EXIT_ETAN', icon: '⬇️', label: 'ลงรถอีแต๋น [E]' };
+        }
+        if (state.mode === 'FISHING') {
+          return { type: 'CANCEL_FISH', icon: '🎣', label: 'เก็บเบ็ด [E]' };
+        }
+        if (state.mode === 'DECORATE') {
+          return { type: 'PLACE_DECOR', icon: '✅', label: 'วางของ [E]' };
+        }
+
+        let best = null;
+        let bestDist = 4.6;
+        const px = player.pos.x;
+        const pz = player.pos.z;
+
+        // 1. Buffaloes
+        for (let i = 0; i < buffaloes.length; i++) {
+          const b = buffaloes[i];
+          const d = Math.hypot(px - b.mesh.position.x, pz - b.mesh.position.z);
+          if (d < 3.6 && d < bestDist) {
+            bestDist = d;
+            best = { type: 'BUFFALO', obj: b, x: b.mesh.position.x, z: b.mesh.position.z, icon: '🐃', label: 'ขี่' + b.name + ' [E]' };
+          }
+        }
+
+        // 2. E-tan Truck
+        if (etanVehicle) {
+          const d = Math.hypot(px - etanVehicle.mesh.position.x, pz - etanVehicle.mesh.position.z);
+          if (d < 4.2 && d < bestDist) {
+            bestDist = d;
+            best = { type: 'ETAN', obj: etanVehicle, x: etanVehicle.mesh.position.x, z: etanVehicle.mesh.position.z, icon: '🚜', label: 'ขับรถอีแต๋น [E]' };
+          }
+        }
+
+        // 3. NPCs
+        for (let i = 0; i < npcs.length; i++) {
+          const n = npcs[i];
+          const d = Math.hypot(px - n.mesh.position.x, pz - n.mesh.position.z);
+          if (d < 3.8 && d < bestDist) {
+            bestDist = d;
+            best = { type: 'NPC', obj: n, x: n.mesh.position.x, z: n.mesh.position.z, icon: n.avatar, label: 'คุยกับ' + n.name + ' [E]' };
+          }
+        }
+
+        // 4. 12 Farm Plots
+        for (let i = 0; i < farmPlots.length; i++) {
+          const p = farmPlots[i];
+          const d = Math.hypot(px - p.x, pz - p.z);
+          if (d < 3.2 && d < bestDist) {
+            bestDist = d;
+            const s = SEEDS[state.selectedSeed];
+            let icon = s.icon, label = 'หว่าน' + s.name + ' [E]';
+            if (p.stage === 1) { icon = '💧'; label = 'รดน้ำแปลง [E]'; }
+            else if (p.stage === 2) { icon = '🌱'; label = 'กำลังโต...'; }
+            else if (p.stage === 3) { icon = '🧺'; label = 'เก็บเกี่ยว [E]'; }
+            best = { type: 'PLOT', obj: p, x: p.x, z: p.z, icon: icon, label: label };
+          }
+        }
+
+        // 5. Chickens (Collect Eggs)
+        for (let i = 0; i < domesticAnimals.length; i++) {
+          const a = domesticAnimals[i];
+          if (a.type !== 'chicken') continue;
+          const d = Math.hypot(px - a.mesh.position.x, pz - a.mesh.position.z);
+          if (d < 2.8 && d < bestDist) {
+            bestDist = d;
+            best = { type: 'CHICKEN', obj: a, x: a.mesh.position.x, z: a.mesh.position.z, icon: '🥚', label: 'เก็บไข่ไก่ [E]' };
+          }
+        }
+
+        // 6. Fishing Pier
+        const df = Math.hypot(px - fishingSpot.x, pz - fishingSpot.z);
+        if (df < 4.5 && df < bestDist) {
+          bestDist = df;
+          best = { type: 'FISH', x: fishingSpot.x, z: fishingSpot.z, icon: '🎣', label: 'ตกปลาบึงบัว [E]' };
+        }
+
+        return best;
+      }
+
+      function updateInteractButtonUI() {
+        const btn = document.getElementById('btn-interact');
+        const ic = document.getElementById('interact-icon');
+        const lb = document.getElementById('interact-label');
+        const jIc = document.getElementById('jump-icon');
+        const jLb = document.getElementById('jump-label');
+
+        if (state.mode === 'DRIVE_ETAN') {
+          jIc.textContent = '📯'; jLb.textContent = 'บีบแตร';
+        } else {
+          jIc.textContent = '⬆️'; jLb.textContent = 'กระโดด';
+        }
+
+        if (currentTarget) {
+          ic.textContent = currentTarget.icon;
+          lb.textContent = currentTarget.label;
+          btn.classList.add('interact-ready');
+          if (typeof currentTarget.x === 'number') {
+            highlightRing.visible = true;
+            highlightRing.position.set(currentTarget.x, getTerrainHeight(currentTarget.x, currentTarget.z) + 0.14, currentTarget.z);
+          } else {
+            highlightRing.visible = false;
+          }
+        } else {
+          ic.textContent = '✋';
+          lb.textContent = 'โต้ตอบ [E]';
+          btn.classList.remove('interact-ready');
+          highlightRing.visible = false;
+        }
+      }
+
+      function executeInteract() {
+        if (!state.started) return;
+        const t = currentTarget;
+        if (!t) {
+          showToast('เดินเข้าใกล้แปลงนา ควาย รถอีแต๋น ท่าน้ำ หรือชาวบ้านเพื่อโต้ตอบ', '💡');
+          return;
+        }
+
+        if (t.type === 'DISMOUNT_BUFFALO') {
+          const b = state.activeBuffalo;
+          state.mode = 'WALK';
+          state.activeBuffalo = null;
+          if (b) {
+            player.pos.set(b.mesh.position.x + 1.8, getTerrainHeight(b.mesh.position.x + 1.8, b.mesh.position.z), b.mesh.position.z);
+          }
+          Sound.click();
+          showToast('ลงจากหลังควายเรียบร้อย', '🐃');
+          return;
+        }
+
+        if (t.type === 'EXIT_ETAN') {
+          state.mode = 'WALK';
+          player.pos.set(etanVehicle.mesh.position.x + 2.4, getTerrainHeight(etanVehicle.mesh.position.x + 2.4, etanVehicle.mesh.position.z), etanVehicle.mesh.position.z);
+          Sound.click();
+          showToast('ลงจากรถอีแต๋นแล้ว', '🚜');
+          return;
+        }
+
+        if (t.type === 'CANCEL_FISH') {
+          state.mode = 'WALK';
+          showToast('เก็บเบ็ดตกปลาแล้ว', '🎣');
+          return;
+        }
+
+        if (t.type === 'PLACE_DECOR') {
+          placeCurrentFurniture();
+          return;
+        }
+
+        if (t.type === 'BUFFALO') {
+          state.mode = 'RIDE_BUFFALO';
+          state.activeBuffalo = t.obj;
+          Sound.moo();
+          showToast('ขึ้นขี่' + t.obj.name + 'แล้ว! ลากจอยหรือกด WASD บังคับได้เลย', '🐃');
+          return;
+        }
+
+        if (t.type === 'ETAN') {
+          state.mode = 'DRIVE_ETAN';
+          Sound.horn();
+          showToast('ขึ้นขับรถอีแต๋นแล้ว! กด Space/บีบแตร ได้เลย', '🚜');
+          return;
+        }
+
+        if (t.type === 'NPC') {
+          openNPCModal(t.obj);
+          return;
+        }
+
+        if (t.type === 'PLOT') {
+          const plot = t.obj;
+          if (plot.stage === 0) {
+            plot.seedKey = state.selectedSeed;
+            plot.stage = 1;
+            plot.timer = 0;
+            rebuildPlotVisual(plot);
+            Sound.click();
+            showToast('หว่านเมล็ด' + SEEDS[plot.seedKey].name + 'แล้ว กด [E] อีกครั้งเพื่อรดน้ำ', SEEDS[plot.seedKey].icon);
+          } else if (plot.stage === 1) {
+            plot.stage = 2;
+            plot.timer = 0;
+            rebuildPlotVisual(plot);
+            Sound.water();
+            state.stamina = Math.max(5, state.stamina - 3);
+            updateHUD();
+            showToast('รดน้ำแปลงแล้ว! รอสักครู่พืชจะโตเต็มที่', '💧');
+          } else if (plot.stage === 2) {
+            showToast('พืชกำลังเจริญเติบโต (' + Math.min(99, Math.round((plot.timer / 9) * 100)) + '%)', '🌱');
+          } else if (plot.stage === 3) {
+            const sd = SEEDS[plot.seedKey] || SEEDS.rice;
+            inventory[sd.cropKey].count += 2;
+            plot.stage = 0;
+            plot.timer = 0;
+            rebuildPlotVisual(plot);
+            Sound.harvest();
+            showToast('เก็บเกี่ยว ' + sd.cropName + ' +2 เรียบร้อย!', sd.icon);
+          }
+          return;
+        }
+
+        if (t.type === 'CHICKEN') {
+          inventory.egg.count += 1;
+          Sound.harvest();
+          showToast('เก็บไข่ไก่บ้านสด +1 ฟอง!', '🥚');
+          return;
+        }
+
+        if (t.type === 'FISH') {
+          state.mode = 'FISHING';
+          state.fishTimer = 0;
+          state.fishDuration = 2.0 + Math.random() * 1.4;
+          Sound.water();
+          showToast('หย่อนเบ็ดลงบึงบัวแล้ว... รอปลากินเหยื่อ', '🎣');
+        }
+      }
+
+      // =====================================================================
+      // P. SLINGSHOT HUNTING WITH AIM-ASSIST
+      // =====================================================================
+      function fireSlingshot() {
+        if (!state.started || state.mode === 'DECORATE') return;
+        Sound.shoot();
+
+        const origin = new THREE.Vector3(player.pos.x, player.pos.y + 1.45, player.pos.z);
+        const dir = new THREE.Vector3(-Math.sin(camState.yaw), -0.04, -Math.cos(camState.yaw)).normalize();
+
+        // Aim-Assist toward nearest alive wild animal within 22m in front
+        let aimTarget = null;
+        let bestScore = 22;
+        for (let i = 0; i < wildAnimals.length; i++) {
+          const wa = wildAnimals[i];
+          if (!wa.alive) continue;
+          const toWa = new THREE.Vector3(wa.mesh.position.x - origin.x, (wa.mesh.position.y + 0.5) - origin.y, wa.mesh.position.z - origin.z);
+          const dist = toWa.length();
+          if (dist < bestScore) {
+            const dot = toWa.clone().normalize().dot(dir);
+            if (dot > 0.55) {
+              bestScore = dist;
+              aimTarget = toWa.normalize();
+            }
+          }
+        }
+        const finalDir = aimTarget || dir;
+
+        const stone = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 8, 8),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.6 })
+        );
+        stone.position.copy(origin);
+        scene.add(stone);
+        projectiles.push({ mesh: stone, vel: finalDir.multiplyScalar(28), life: 1.6 });
+      }
+
+      // =====================================================================
+      // Q. DECORATION MODE HELPERS
+      // =====================================================================
+      function rebuildDecorGhost() {
+        if (decorGhost) scene.remove(decorGhost);
+        decorGhost = buildFurnitureMesh(state.selectedFurniture);
+        decorGhost.traverse(function (o) {
+          if (o.isMesh) {
+            o.material = new THREE.MeshBasicMaterial({ color: 0x34d399, wireframe: false, transparent: true, opacity: 0.55 });
+          }
+        });
+        decorGhost.visible = (state.mode === 'DECORATE');
+        scene.add(decorGhost);
+      }
+
+      function populateDecorBar() {
+        const row = document.getElementById('decor-items-row');
+        if (!row) return;
+        row.innerHTML = '';
+        Object.keys(FURNITURE_CATALOG).forEach(function (key) {
+          const item = FURNITURE_CATALOG[key];
+          const b = document.createElement('button');
+          b.type = 'button';
+          const active = state.selectedFurniture === key;
+          b.className = 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ' + (active ? 'bg-amber-500 text-stone-950' : 'hud-btn text-amber-100');
+          b.textContent = item.icon + ' ' + item.name + ' (' + item.price + '฿)';
+          b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.selectedFurniture = key;
+            rebuildDecorGhost();
+            populateDecorBar();
+          });
+          row.appendChild(b);
+        });
+      }
+
+      function placeCurrentFurniture() {
+        const item = FURNITURE_CATALOG[state.selectedFurniture];
+        if (!item) return;
+        if (state.money < item.price) {
+          showToast('เงินไม่พอ! ต้องใช้ ' + item.price + '฿', '💰');
+          return;
+        }
+        state.money -= item.price;
+        const m = buildFurnitureMesh(state.selectedFurniture);
+        m.position.copy(decorGhost.position);
+        m.rotation.y = state.decorRotY;
+        scene.add(m);
+        placedFurniture.push({ type: state.selectedFurniture, mesh: m });
+        Sound.harvest();
+        updateHUD();
+        showToast('วาง ' + item.name + ' เรียบร้อย (-' + item.price + '฿)', item.icon);
+      }
+
+      function removeNearestFurniture() {
+        let bestIdx = -1, bestD = 5.0;
+        for (let i = 0; i < placedFurniture.length; i++) {
+          const d = placedFurniture[i].mesh.position.distanceTo(player.pos);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        if (bestIdx === -1) {
+          showToast('ไม่มีเฟอร์นิเจอร์ใกล้ตัวให้เก็บ', '💡');
+          return;
+        }
+        const rem = placedFurniture.splice(bestIdx, 1)[0];
+        scene.remove(rem.mesh);
+        const refund = Math.round((FURNITURE_CATALOG[rem.type] ? FURNITURE_CATALOG[rem.type].price : 80) * 0.8);
+        state.money += refund;
+        Sound.coin();
+        updateHUD();
+        showToast('เก็บเฟอร์นิเจอร์คืนเงิน +' + refund + '฿', '🗑️');
+      }
+
+      // =====================================================================
+      // R. HUD, BAG, NPC & ONLINE PLAYERS MODAL UI
+      // =====================================================================
+      function updateHUD() {
+        document.getElementById('hud-money').textContent = state.money;
+        const st = Math.round(state.stamina);
+        document.getElementById('hud-stamina-val').textContent = st + '%';
+        document.getElementById('hud-stamina-bar').style.width = st + '%';
+      }
+
+      function updateModeUI() {
+        const badge = document.getElementById('hud-mode-badge');
+        const switchBtn = document.getElementById('btn-switch-mode');
+        const chatHint = document.getElementById('chat-mode-hint');
+        if (state.playMode === 'online') {
+          const cnt = Math.max(1, Net.onlinePlayersList.length);
+          if (badge) badge.textContent = '🟢 ออนไลน์: ' + cnt;
+          if (switchBtn) switchBtn.textContent = '🏡 สลับเป็นออฟไลน์';
+          if (chatHint) chatHint.textContent = 'โหมดออนไลน์: พิมพ์คุยกับเพื่อนทุกคนแบบเรียลไทม์!';
+        } else {
+          if (badge) badge.textContent = '🏡 โหมดออฟไลน์';
+          if (switchBtn) switchBtn.textContent = '🌐 สลับเป็นออนไลน์';
+          if (chatHint) chatHint.textContent = 'โหมดออฟไลน์: พิมพ์คุยกับชาวบ้าน NPC ได้เลย!';
+        }
+      }
+
+      function updateGenderButtonsUI() {
+        const mBtn = document.getElementById('select-male-btn');
+        const fBtn = document.getElementById('select-female-btn');
+        if (!mBtn || !fBtn) return;
+        if (state.gender === 'male') {
+          mBtn.className = 'p-3 rounded-2xl border-2 border-amber-400 bg-amber-500/30 text-left cursor-pointer transition';
+          fBtn.className = 'p-3 rounded-2xl border border-amber-400/35 bg-white/5 hover:bg-white/10 text-left cursor-pointer transition';
+        } else {
+          fBtn.className = 'p-3 rounded-2xl border-2 border-rose-400 bg-rose-500/30 text-left cursor-pointer transition';
+          mBtn.className = 'p-3 rounded-2xl border border-amber-400/35 bg-white/5 hover:bg-white/10 text-left cursor-pointer transition';
+        }
+      }
+
+      function sellAllInventory() {
+        let total = 0;
+        let itemsSold = 0;
+        Object.keys(inventory).forEach(function (k) {
+          if (inventory[k].count > 0) {
+            total += inventory[k].count * inventory[k].sell;
+            itemsSold += inventory[k].count;
+            inventory[k].count = 0;
+          }
+        });
+        if (itemsSold === 0) {
+          showToast('ไม่มีผลผลิตในกระเป๋าสำหรับขาย', '🎒');
+          return 0;
+        }
+        state.money += total;
+        Sound.coin();
+        updateHUD();
+        renderBagModal();
+        showToast('ขายผลผลิต ' + itemsSold + ' ชิ้น รับเงิน +' + total + '฿!', '💰');
+        return total;
+      }
+
+      function renderBagModal() {
+        const list = document.getElementById('bag-list');
+        if (!list) return;
+        list.innerHTML = '';
+        let any = false;
+        Object.keys(inventory).forEach(function (k) {
+          const it = inventory[k];
+          if (it.count <= 0) return;
+          any = true;
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between p-2.5 rounded-2xl bg-stone-950/80 border border-amber-400/25';
+          row.innerHTML = '<div class="text-sm font-bold text-amber-100">' + it.icon + ' ' + it.name + ' <span class="text-emerald-300">x' + it.count + '</span></div>' +
+            '<div class="text-xs font-bold text-amber-300">' + (it.count * it.sell) + '฿</div>';
+          list.appendChild(row);
+        });
+        if (!any) {
+          list.innerHTML = '<div class="text-center text-xs text-amber-200/60 py-6">กระเป๋าว่างเปล่า ลองไปเก็บเกี่ยว เก็บไข่ ตกปลา หรือล่าสัตว์ดูสิ!</div>';
+        }
+      }
+
+      function openNPCModal(npc) {
+        state.activeNPC = npc;
+        document.getElementById('npc-avatar').textContent = npc.avatar;
+        document.getElementById('npc-name').textContent = npc.name;
+        document.getElementById('npc-role').textContent = npc.role;
+        document.getElementById('npc-speech').textContent = npc.speech;
+        const acts = document.getElementById('npc-actions');
+        acts.innerHTML = '';
+
+        if (npc.id === 'pabua') {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-stone-950 font-bold text-sm cursor-pointer';
+          b.textContent = '💰 ขายผลผลิตทั้งหมดให้ป้าบัว';
+          b.onclick = function () { sellAllInventory(); closeNPCModal(); };
+          acts.appendChild(b);
+        } else if (npc.id === 'morfah') {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 text-stone-950 font-bold text-sm cursor-pointer';
+          b.textContent = '💚 รักษาฟื้นฟูพลังกายเต็ม 100% (ฟรี)';
+          b.onclick = function () {
+            state.stamina = 100;
+            applyEmotion('happy');
+            Sound.harvest();
+            updateHUD();
+            showToast('หมอฟ้ารักษาให้แล้ว พลังกายเต็ม 100%!', '💚');
+            closeNPCModal();
+          };
+          acts.appendChild(b);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'hud-btn w-full py-2.5 rounded-2xl text-xs font-bold text-amber-200';
+        closeBtn.textContent = 'ปิดบทสนทนา';
+        closeBtn.onclick = closeNPCModal;
+        acts.appendChild(closeBtn);
+
+        const m = document.getElementById('npc-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeNPCModal() {
+        state.activeNPC = null;
+        const m = document.getElementById('npc-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      function renderPlayersListModal() {
+        const listEl = document.getElementById('players-list');
+        const uidBox = document.getElementById('my-uid-box');
+        if (!listEl || !uidBox) return;
+        uidBox.textContent = 'Player ID: ' + Net.playerId + ' (' + (state.playMode === 'online' ? '🌐 ออนไลน์' : '🏡 ออฟไลน์') + ')';
+        listEl.innerHTML = '';
+        const items = (state.playMode === 'online' && Net.onlinePlayersList.length)
+          ? Net.onlinePlayersList
+          : [{ id: Net.playerId, name: state.nickname, gender: state.gender }];
+
+        items.forEach(function (p) {
+          const isMe = p.id === Net.playerId;
+          const card = document.createElement('div');
+          card.className = 'p-2.5 rounded-2xl bg-stone-950/80 border ' + (isMe ? 'border-amber-400/60' : 'border-emerald-400/35');
+          card.innerHTML =
+            '<div class="flex items-center justify-between gap-2">' +
+              '<div class="text-sm font-bold text-white">' + (p.gender === 'female' ? '👩🏽 ' : '🧔🏽 ') + (p.name || 'ชาวไทบ้าน') + (isMe ? ' (คุณ)' : '') + '</div>' +
+              '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ' + (state.playMode === 'online' ? 'bg-emerald-500/25 text-emerald-300' : 'bg-amber-500/25 text-amber-300') + '">' + (state.playMode === 'online' ? 'ออนไลน์' : 'ออฟไลน์') + '</span>' +
+            '</div>';
+          listEl.appendChild(card);
+        });
+      }
+
+      // =====================================================================
+      // S. MINIMAP RADAR RENDERER
+      // =====================================================================
+      function drawMinimap() {
+        const canvas = document.getElementById('minimap-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        const cx = w / 2, cy = h / 2;
+        const scale = 0.72;
+
+        ctx.fillStyle = '#1f2e1a';
+        ctx.fillRect(0, 0, w, h);
+
+        // Lotus Pond (South)
+        ctx.fillStyle = '#0891b2';
+        ctx.beginPath();
+        ctx.arc(cx, cy + 54 * scale, 13, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Farm Plots (East)
+        ctx.fillStyle = '#ca8a04';
+        ctx.fillRect(cx + 9 * scale, cy + 0 * scale, 18 * scale, 16 * scale);
+
+        // Thai House
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(cx - 4, cy - 10 * scale - 3, 8, 6);
+
+        // Buffaloes
+        ctx.fillStyle = '#e7e5e4';
+        for (let i = 0; i < buffaloes.length; i++) {
+          const b = buffaloes[i].mesh.position;
+          ctx.fillRect(cx + b.x * scale - 1.5, cy + b.z * scale - 1.5, 3, 3);
+        }
+
+        // NPCs (Pink dots)
+        ctx.fillStyle = '#f472b6';
+        for (let i = 0; i < npcs.length; i++) {
+          const n = npcs[i].mesh.position;
+          ctx.beginPath();
+          ctx.arc(cx + n.x * scale, cy + n.z * scale, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Online Remote Players (Cyan dots)
+        ctx.fillStyle = '#22d3ee';
+        Object.keys(remotePlayers).forEach(function (uid) {
+          const rp = remotePlayers[uid].built.root.position;
+          ctx.beginPath();
+          ctx.arc(cx + rp.x * scale, cy + rp.z * scale, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Local Player Marker
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(cx + player.pos.x * scale, cy + player.pos.z * scale, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // =====================================================================
+      // T. SIMULATION UPDATES (Player, Animals, NPCs, Projectiles, Camera)
+      // =====================================================================
+      function updatePlayerAndMovement(dt, elapsed) {
+        let moveF = 0, moveR = 0;
+        if (input.keys['KeyW'] || input.keys['ArrowUp']) moveF += 1;
+        if (input.keys['KeyS'] || input.keys['ArrowDown']) moveF -= 1;
+        if (input.keys['KeyD'] || input.keys['ArrowRight']) moveR += 1;
+        if (input.keys['KeyA'] || input.keys['ArrowLeft']) moveR -= 1;
+
+        moveF -= input.joyY;
+        moveR += input.joyX;
+
+        const isSprinting = !!(input.keys['ShiftLeft'] || input.keys['ShiftRight'] || input.sprintToggle);
+        const camFwd = new THREE.Vector3(-Math.sin(camState.yaw), 0, -Math.cos(camState.yaw));
+        const camRgt = new THREE.Vector3(Math.cos(camState.yaw), 0, -Math.sin(camState.yaw));
+        const wishDir = new THREE.Vector3().addScaledVector(camFwd, moveF).addScaledVector(camRgt, moveR);
+        const moving = wishDir.lengthSq() > 0.02;
+        if (moving) wishDir.normalize();
+
+        state.isMovingNow = moving;
+        state.isSprintingNow = isSprinting;
+
+        if (state.mode === 'FISHING') {
+          state.fishTimer += dt;
+          if (state.fishTimer >= state.fishDuration) {
+            state.mode = 'WALK';
+            const caught = Math.random() > 0.45 ? 'fish_snakehead' : 'fish_catfish';
+            inventory[caught].count += 1;
+            Sound.harvest();
+            showToast('ตกได้ ' + inventory[caught].name + ' +1 ตัว!', inventory[caught].icon);
+          }
+          return;
+        }
+
+        let speed = 5.4;
+        if (state.mode === 'RIDE_BUFFALO') speed = isSprinting ? 10.2 : 6.6;
+        else if (state.mode === 'DRIVE_ETAN') speed = isSprinting ? 14.5 : 9.5;
+        else if (isSprinting && state.stamina > 8) speed = 8.6;
+
+        if (moving) {
+          let nextX = player.pos.x + wishDir.x * speed * dt;
+          let nextZ = player.pos.z + wishDir.z * speed * dt;
+          nextX = Math.max(-78, Math.min(78, nextX));
+          nextZ = Math.max(-78, Math.min(78, nextZ));
+
+          // Simple cylinder collision push-out
+          for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            const dx = nextX - c.x, dz = nextZ - c.z;
+            const d = Math.hypot(dx, dz);
+            const minR = c.r + (state.mode === 'DRIVE_ETAN' ? 1.3 : 0.45);
+            if (d < minR && d > 0.001) {
+              nextX = c.x + (dx / d) * minR;
+              nextZ = c.z + (dz / d) * minR;
+            }
+          }
+
+          // Avoid walking deep into pond water (except pier)
+          if (getTerrainHeight(nextX, nextZ) < -0.32) {
+            nextX = player.pos.x;
+            nextZ = player.pos.z;
+          }
+
+          player.pos.x = nextX;
+          player.pos.z = nextZ;
+          const targetRot = Math.atan2(wishDir.x, wishDir.z);
+          player.rotY = lerpAngle(player.rotY, targetRot, Math.min(1, dt * 11));
+
+          if (state.mode === 'WALK' && isSprinting) {
+            state.stamina = Math.max(0, state.stamina - dt * 6.5);
+          }
+        } else {
+          state.stamina = Math.min(100, state.stamina + dt * 5.5);
+        }
+
+        // Gravity & Grounding
+        const groundY = getTerrainHeight(player.pos.x, player.pos.z);
+        if (state.mode === 'WALK' || state.mode === 'DECORATE') {
+          player.velY -= 22 * dt;
+          player.pos.y += player.velY * dt;
+          if (player.pos.y <= groundY) {
+            player.pos.y = groundY;
+            player.velY = 0;
+            player.onGround = true;
+          }
+        } else {
+          player.pos.y = groundY;
+          player.velY = 0;
+          player.onGround = true;
+        }
+
+        // Sync Mounted Buffalo or Driven E-tan
+        if (state.mode === 'RIDE_BUFFALO' && state.activeBuffalo) {
+          const b = state.activeBuffalo;
+          b.mesh.position.set(player.pos.x, groundY, player.pos.z);
+          b.mesh.rotation.y = player.rotY;
+          if (moving) {
+            b.walkPhase += dt * (isSprinting ? 12 : 7.5);
+            b.legs[0].rotation.x = Math.sin(b.walkPhase) * 0.45;
+            b.legs[1].rotation.x = -Math.sin(b.walkPhase) * 0.45;
+            b.legs[2].rotation.x = -Math.sin(b.walkPhase) * 0.45;
+            b.legs[3].rotation.x = Math.sin(b.walkPhase) * 0.45;
+          }
+          player.built.root.position.set(player.pos.x, groundY + 1.48, player.pos.z);
+          player.built.root.rotation.y = player.rotY;
+          player.built.leftLeg.rotation.x = -1.05;
+          player.built.rightLeg.rotation.x = -1.05;
+          player.built.leftArm.rotation.x = -0.6;
+          player.built.rightArm.rotation.x = -0.6;
+        } else if (state.mode === 'DRIVE_ETAN' && etanVehicle) {
+          etanVehicle.mesh.position.set(player.pos.x, groundY, player.pos.z);
+          etanVehicle.mesh.rotation.y = player.rotY;
+          if (moving) {
+            etanVehicle.wheels.forEach(function (w) { w.rotation.x += dt * 8; });
+          }
+          player.built.root.position.set(player.pos.x, groundY + 0.95, player.pos.z);
+          player.built.root.rotation.y = player.rotY;
+          player.built.leftLeg.rotation.x = -1.15;
+          player.built.rightLeg.rotation.x = -1.15;
+          player.built.leftArm.rotation.x = -0.8;
+          player.built.rightArm.rotation.x = -0.8;
+        } else {
+          player.built.root.position.copy(player.pos);
+          player.built.root.rotation.y = player.rotY;
+          if (moving) {
+            player.walkPhase += dt * (isSprinting ? 13 : 8.5);
+            player.built.leftLeg.rotation.x = Math.sin(player.walkPhase) * 0.65;
+            player.built.rightLeg.rotation.x = -Math.sin(player.walkPhase) * 0.65;
+            player.built.leftArm.rotation.x = -Math.sin(player.walkPhase) * 0.55;
+            player.built.rightArm.rotation.x = Math.sin(player.walkPhase) * 0.55;
+            player.built.hips.position.y = 0.92 + Math.abs(Math.sin(player.walkPhase)) * 0.04;
+          } else {
+            player.built.leftLeg.rotation.x *= 0.84;
+            player.built.rightLeg.rotation.x *= 0.84;
+            player.built.leftArm.rotation.x *= 0.84;
+            player.built.rightArm.rotation.x *= 0.84;
+            player.built.hips.position.y = 0.92 + Math.sin(elapsed * 2.4) * 0.014;
+          }
+        }
+
+        // Auto-blinking eyes
+        player.blinkTimer -= dt;
+        if (player.blinkTimer <= 0) player.blinkTimer = 2.6 + Math.random() * 2.5;
+        const blinkScale = player.blinkTimer < 0.12 ? 1.0 : 0.08;
+        if (player.built && player.built.face) {
+          player.built.face.leftEye.lid.scale.y = blinkScale;
+          player.built.face.rightEye.lid.scale.y = blinkScale;
+        }
+
+        // Player 3D Chat Bubble Countdown
+        if (player.chatBubble && player.chatBubbleTimer > 0) {
+          player.chatBubbleTimer -= dt;
+          if (player.chatBubbleTimer <= 0) {
+            player.built.root.remove(player.chatBubble);
+            player.chatBubble = null;
+          }
+        }
+
+        // Decor Ghost Position in front of player
+        if (state.mode === 'DECORATE' && decorGhost) {
+          const gx = player.pos.x + Math.sin(player.rotY) * 2.6;
+          const gz = player.pos.z + Math.cos(player.rotY) * 2.6;
+          decorGhost.visible = true;
+          decorGhost.position.set(gx, getTerrainHeight(gx, gz), gz);
+          decorGhost.rotation.y = state.decorRotY;
+        }
+
+        // Zone Badge Update
+        const zb = document.getElementById('zone-badge');
+        if (zb) {
+          if (player.pos.z < -22) zb.textContent = '🎋 ป่าไผ่ล่าสัตว์ทิศเหนือ';
+          else if (player.pos.z > 32) zb.textContent = '🪷 บึงบัวตกปลาทิศใต้';
+          else if (player.pos.x > 8) zb.textContent = '🌾 ทุ่งนา 12 แปลงทิศตะวันออก';
+          else if (player.pos.x < -10) zb.textContent = '🐃 คอกควายและสัตว์เลี้ยง';
+          else zb.textContent = '🏡 เรือนไทยใต้ถุนสูง';
+        }
+      }
+
+      function updateAnimalsAndNPCs(dt, elapsed) {
+        // Farm growth
+        for (let i = 0; i < farmPlots.length; i++) {
+          const p = farmPlots[i];
+          if (p.stage === 2) {
+            p.timer += dt;
+            if (p.timer >= 9.0) {
+              p.stage = 3;
+              rebuildPlotVisual(p);
+            }
+          }
+        }
+
+        // Buffaloes gentle wander when unmounted
+        for (let i = 0; i < buffaloes.length; i++) {
+          const b = buffaloes[i];
+          if (state.mode === 'RIDE_BUFFALO' && state.activeBuffalo === b) continue;
+          b.wanderTimer -= dt;
+          if (b.wanderTimer <= 0) {
+            b.wanderTimer = 3 + Math.random() * 4;
+            b.wanderDir = Math.atan2(b.homeX - b.mesh.position.x + (Math.random() - 0.5) * 6, b.homeZ - b.mesh.position.z + (Math.random() - 0.5) * 6);
+          }
+          if (b.wanderTimer > 1.8) {
+            b.mesh.position.x += Math.sin(b.wanderDir) * 0.9 * dt;
+            b.mesh.position.z += Math.cos(b.wanderDir) * 0.9 * dt;
+            b.mesh.position.y = getTerrainHeight(b.mesh.position.x, b.mesh.position.z);
+            b.mesh.rotation.y = lerpAngle(b.mesh.rotation.y, b.wanderDir, dt * 3);
+            b.walkPhase += dt * 4.5;
+            b.legs[0].rotation.x = Math.sin(b.walkPhase) * 0.3;
+            b.legs[1].rotation.x = -Math.sin(b.walkPhase) * 0.3;
+          }
+        }
+
+        // Domestic animals wander
+        for (let i = 0; i < domesticAnimals.length; i++) {
+          const a = domesticAnimals[i];
+          a.timer -= dt;
+          if (a.timer <= 0) {
+            a.timer = 1.5 + Math.random() * 2.5;
+            a.dir = Math.atan2(a.homeX - a.mesh.position.x + (Math.random() - 0.5) * 5, a.homeZ - a.mesh.position.z + (Math.random() - 0.5) * 5);
+          }
+          const spd = a.type === 'dog' ? 1.6 : 0.85;
+          a.mesh.position.x += Math.sin(a.dir) * spd * dt;
+          a.mesh.position.z += Math.cos(a.dir) * spd * dt;
+          a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+          a.mesh.rotation.y = lerpAngle(a.mesh.rotation.y, a.dir, dt * 4);
+        }
+
+        // Wild animals wander & respawn
+        for (let i = 0; i < wildAnimals.length; i++) {
+          const wa = wildAnimals[i];
+          if (!wa.alive) {
+            wa.respawnTimer -= dt;
+            if (wa.respawnTimer <= 0) {
+              wa.alive = true;
+              wa.hp = wa.maxHp;
+              wa.mesh.visible = true;
+              wa.mesh.position.set(wa.homeX + (Math.random() - 0.5) * 6, getTerrainHeight(wa.homeX, wa.homeZ), wa.homeZ + (Math.random() - 0.5) * 6);
+              updateWildHpSprite(wa);
+            }
+            continue;
+          }
+          wa.timer -= dt;
+          if (wa.timer <= 0) {
+            wa.timer = 2 + Math.random() * 3;
+            wa.dir = Math.atan2(wa.homeX - wa.mesh.position.x + (Math.random() - 0.5) * 10, wa.homeZ - wa.mesh.position.z + (Math.random() - 0.5) * 10);
+          }
+          wa.mesh.position.x += Math.sin(wa.dir) * 1.6 * dt;
+          wa.mesh.position.z += Math.cos(wa.dir) * 1.6 * dt;
+          wa.mesh.position.y = getTerrainHeight(wa.mesh.position.x, wa.mesh.position.z);
+          wa.mesh.rotation.y = lerpAngle(wa.mesh.rotation.y, wa.dir, dt * 4);
+        }
+
+        // NPCs walk & turn to face player when close
+        for (let i = 0; i < npcs.length; i++) {
+          const n = npcs[i];
+          const distToP = Math.hypot(player.pos.x - n.mesh.position.x, player.pos.z - n.mesh.position.z);
+          if (distToP < 4.5) {
+            const ang = Math.atan2(player.pos.x - n.mesh.position.x, player.pos.z - n.mesh.position.z);
+            n.mesh.rotation.y = lerpAngle(n.mesh.rotation.y, ang, dt * 6);
+            n.built.leftLeg.rotation.x *= 0.85;
+            n.built.rightLeg.rotation.x *= 0.85;
+          } else {
+            n.timer -= dt;
+            if (n.timer <= 0) {
+              n.timer = 2.5 + Math.random() * 3.5;
+              n.moving = !n.moving;
+              n.dir = Math.atan2(n.homeX - n.mesh.position.x + (Math.random() - 0.5) * 6, n.homeZ - n.mesh.position.z + (Math.random() - 0.5) * 6);
+            }
+            if (n.moving) {
+              n.mesh.position.x += Math.sin(n.dir) * 1.2 * dt;
+              n.mesh.position.z += Math.cos(n.dir) * 1.2 * dt;
+              n.mesh.position.y = getTerrainHeight(n.mesh.position.x, n.mesh.position.z);
+              n.mesh.rotation.y = lerpAngle(n.mesh.rotation.y, n.dir, dt * 4);
+              n.walkPhase += dt * 6.5;
+              n.built.leftLeg.rotation.x = Math.sin(n.walkPhase) * 0.45;
+              n.built.rightLeg.rotation.x = -Math.sin(n.walkPhase) * 0.45;
+            }
+          }
+          if (n.chatBubble && n.chatBubbleTimer > 0) {
+            n.chatBubbleTimer -= dt;
+            if (n.chatBubbleTimer <= 0) {
+              n.mesh.remove(n.chatBubble);
+              n.chatBubble = null;
+            }
+          }
+        }
+
+        // Slingshot Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const pr = projectiles[i];
+          pr.mesh.position.addScaledVector(pr.vel, dt);
+          pr.vel.y -= 9.5 * dt;
+          pr.life -= dt;
+          let hit = false;
+
+          for (let j = 0; j < wildAnimals.length; j++) {
+            const wa = wildAnimals[j];
+            if (!wa.alive) continue;
+            if (pr.mesh.position.distanceTo(new THREE.Vector3(wa.mesh.position.x, wa.mesh.position.y + 0.55, wa.mesh.position.z)) < 1.35) {
+              hit = true;
+              wa.hp -= 1;
+              Sound.hit();
+              updateWildHpSprite(wa);
+              if (wa.hp <= 0) {
+                wa.alive = false;
+                wa.mesh.visible = false;
+                wa.respawnTimer = 18;
+                inventory[wa.loot].count += 1;
+                Sound.harvest();
+                showToast('ล่า' + wa.name + 'สำเร็จ! ได้ ' + inventory[wa.loot].name + ' +1', inventory[wa.loot].icon);
+              }
+              break;
+            }
+          }
+
+          if (hit || pr.life <= 0 || pr.mesh.position.y < -1) {
+            scene.remove(pr.mesh);
+            projectiles.splice(i, 1);
+          }
+        }
+
+        if (waterwheelGroup) waterwheelGroup.rotation.z -= dt * 0.9;
+        if (highlightRing && highlightRing.visible) highlightRing.rotation.z = elapsed * 1.4;
+      }
+
+      function updateCamera(dt) {
+        const targetY = player.pos.y + (state.mode === 'RIDE_BUFFALO' ? 2.4 : 1.55);
+        if (state.faceCam) {
+          // Selfie face zoom
+          const frontX = player.pos.x + Math.sin(player.rotY) * 1.45;
+          const frontZ = player.pos.z + Math.cos(player.rotY) * 1.45;
+          camera.position.lerp(new THREE.Vector3(frontX, player.pos.y + 1.62, frontZ), Math.min(1, dt * 8));
+          camera.lookAt(player.pos.x, player.pos.y + 1.56, player.pos.z);
+          return;
+        }
+
+        const desiredLook = new THREE.Vector3(player.pos.x, targetY, player.pos.z);
+        camState.targetLook.lerp(desiredLook, Math.min(1, dt * 10));
+
+        const horizDist = Math.cos(camState.pitch) * camState.dist;
+        const vertOffset = Math.sin(camState.pitch) * camState.dist;
+        const cx = camState.targetLook.x + Math.sin(camState.yaw) * horizDist;
+        const cz = camState.targetLook.z + Math.cos(camState.yaw) * horizDist;
+        const cy = Math.max(getTerrainHeight(cx, cz) + 0.65, camState.targetLook.y + vertOffset);
+
+        camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 10));
+        camera.lookAt(camState.targetLook);
+      }
+
+      // =====================================================================
+      // U. CONTROLS BINDING (Strict joyPointerId vs camPointerId + Input Guard)
+      // =====================================================================
+      function bindAllControls() {
+        function bindBtn(id, fn) {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          el.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
+        }
+
+        // Gender Select
+        bindBtn('select-male-btn', function () {
+          state.gender = 'male';
+          updateGenderButtonsUI();
+          rebuildLocalPlayer();
+          Sound.click();
+        });
+        bindBtn('select-female-btn', function () {
+          state.gender = 'female';
+          updateGenderButtonsUI();
+          rebuildLocalPlayer();
+          Sound.click();
+        });
+
+        // Start Game: Online vs Offline
+        async function enterVillage(mode) {
+          const nickEl = document.getElementById('nickname-input');
+          const raw = nickEl ? nickEl.value.trim() : '';
+          state.nickname = raw || (state.gender === 'female' ? 'สาวไทบ้าน' : 'หนุ่มไทบ้าน');
+          state.playMode = mode;
+          state.started = true;
+          document.getElementById('start-modal').style.display = 'none';
+          rebuildLocalPlayer();
+          updateModeUI();
+          Sound.harvest();
+
+          if (mode === 'online') {
+            showToast('กำลังเชื่อมต่อหมู่บ้านออนไลน์...', '🌐');
+            const ok = await connectOnline();
+            if (ok) showToast('เข้าสู่หมู่บ้านออนไลน์ในชื่อ "' + state.nickname + '" แล้ว!', '🟢');
+          } else {
+            disconnectOnline();
+            showToast('เข้าสู่โหมดออฟไลน์ในชื่อ "' + state.nickname + '" แล้ว!', '🏡');
+          }
+        }
+
+        bindBtn('btn-start-online', function () { enterVillage('online'); });
+        bindBtn('btn-start-offline', function () { enterVillage('offline'); });
+
+        // Lobby Load JSON Save
+        const fileInput = document.getElementById('save-file-input');
+        let loadingFromLobby = false;
+        bindBtn('btn-lobby-load-json', function () {
+          loadingFromLobby = true;
+          fileInput.value = '';
+          fileInput.click();
+        });
+        bindBtn('btn-import-json', function () {
+          loadingFromLobby = false;
+          fileInput.value = '';
+          fileInput.click();
+        });
+
+        fileInput.addEventListener('change', function (e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = function (ev) {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              applySaveObject(parsed);
+              Sound.harvest();
+              if (loadingFromLobby) {
+                enterVillage('offline');
+                showToast('โหลดไฟล์เซฟสำเร็จ! ยินดีต้อนรับกลับ "' + state.nickname + '"', '💾');
+              } else {
+                document.getElementById('save-modal').classList.add('hidden');
+                document.getElementById('save-modal').classList.remove('flex');
+                showToast('โหลดไฟล์เซฟสำเร็จ! อัปเดตโลก 3 มิติแล้ว', '💾');
+              }
+            } catch (err) {
+              showToast('ไฟล์เซฟไม่ถูกต้อง: ' + err.message, '⚠️');
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        // Lobby Resume LocalStorage Auto-Save if present
+        try {
+          const savedRaw = localStorage.getItem(SAVE_STORAGE_KEY);
+          if (savedRaw) {
+            const resBtn = document.getElementById('btn-lobby-resume-local');
+            resBtn.classList.remove('hidden');
+            resBtn.classList.add('flex');
+            bindBtn('btn-lobby-resume-local', function () {
+              try {
+                applySaveObject(JSON.parse(savedRaw));
+                enterVillage('offline');
+                showToast('โหลดเซฟอัตโนมัติในเครื่องเรียบร้อย!', '♻️');
+              } catch (err) {
+                showToast('เซฟในเครื่องเสียหาย', '⚠️');
+              }
+            });
+          }
+        } catch (e) {}
+
+        // Top HUD Actions
+        bindBtn('btn-time-skip', function () {
+          applyTimePhase(state.timePhase + 1);
+          Sound.click();
+        });
+        bindBtn('btn-mode-status', function () {
+          renderPlayersListModal();
+          const m = document.getElementById('players-modal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        });
+        bindBtn('btn-close-players', function () {
+          const m = document.getElementById('players-modal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        });
+
+        // Chat Drawer
+        bindBtn('btn-chat', function () {
+          const dr = document.getElementById('chat-drawer');
+          dr.classList.toggle('hidden');
+          document.getElementById('chat-unread-dot').classList.add('hidden');
+          if (!dr.classList.contains('hidden')) {
+            renderChatMessages(Net.chatMessages);
+          }
+        });
+        bindBtn('btn-close-chat', function () {
+          document.getElementById('chat-drawer').classList.add('hidden');
+        });
+        document.getElementById('chat-form').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const inp = document.getElementById('chat-input');
+          if (inp && inp.value.trim()) {
+            sendChatMessage(inp.value);
+            inp.value = '';
+          }
+        });
+        document.querySelectorAll('.quick-chat-btn').forEach(function (b) {
+          b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            sendChatMessage(b.getAttribute('data-qchat'));
+          });
+        });
+
+        // Save Manager Modal
+        bindBtn('btn-save-menu', function () {
+          const m = document.getElementById('save-modal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        });
+        bindBtn('btn-close-save', function () {
+          const m = document.getElementById('save-modal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        });
+        bindBtn('btn-local-quicksave', function () { saveToLocalStorage(false); });
+        bindBtn('btn-export-json', exportSaveJSON);
+        bindBtn('btn-switch-mode', async function () {
+          document.getElementById('save-modal').classList.add('hidden');
+          document.getElementById('save-modal').classList.remove('flex');
+          if (state.playMode === 'offline') {
+            state.playMode = 'online';
+            updateModeUI();
+            const ok = await connectOnline();
+            if (ok) showToast('สลับเป็นโหมดออนไลน์แล้ว!', '🌐');
+          } else {
+            state.playMode = 'offline';
+            disconnectOnline();
+            updateModeUI();
+            showToast('สลับเป็นโหมดออฟไลน์แล้ว!', '🏡');
+          }
+        });
+        bindBtn('btn-back-lobby', function () {
+          saveToLocalStorage(true);
+          disconnectOnline();
+          state.started = false;
+          document.getElementById('save-modal').classList.add('hidden');
+          document.getElementById('save-modal').classList.remove('flex');
+          document.getElementById('start-modal').style.display = 'flex';
+        });
+
+        // Bag Modal
+        bindBtn('btn-bag', function () {
+          renderBagModal();
+          const m = document.getElementById('bag-modal');
+          m.classList.remove('hidden'); m.classList.add('flex');
+        });
+        bindBtn('btn-close-bag', function () {
+          const m = document.getElementById('bag-modal');
+          m.classList.add('hidden'); m.classList.remove('flex');
+        });
+        bindBtn('btn-sell-all-bag', sellAllInventory);
+
+        // Decor Mode
+        bindBtn('btn-decor', function () {
+          if (state.mode === 'DECORATE') {
+            state.mode = 'WALK';
+            document.getElementById('decor-bar').classList.add('hidden');
+            if (decorGhost) decorGhost.visible = false;
+          } else {
+            if (state.mode !== 'WALK') {
+              showToast('กรุณาลงจากพาหนะก่อนเข้าโหมดแต่งบ้าน', '💡');
+              return;
+            }
+            state.mode = 'DECORATE';
+            populateDecorBar();
+            document.getElementById('decor-bar').classList.remove('hidden');
+            rebuildDecorGhost();
+          }
+        });
+        bindBtn('btn-decor-rot', function () { state.decorRotY += Math.PI / 4; Sound.click(); });
+        bindBtn('btn-decor-place', placeCurrentFurniture);
+        bindBtn('btn-decor-remove', removeNearestFurniture);
+        bindBtn('btn-decor-exit', function () {
+          state.mode = 'WALK';
+          document.getElementById('decor-bar').classList.add('hidden');
+          if (decorGhost) decorGhost.visible = false;
+        });
+
+        // Emotion, Face Cam, Hat, Sound, Pad Toggle
+        bindBtn('btn-emo-menu', function () { document.getElementById('emo-popup').classList.toggle('hidden'); });
+        bindBtn('btn-close-emo', function () { document.getElementById('emo-popup').classList.add('hidden'); });
+        document.querySelectorAll('.emo-opt').forEach(function (b) {
+          b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const k = b.getAttribute('data-emo');
+            applyEmotion(k);
+            Sound.click();
+            showToast('เปลี่ยนสีหน้า: ' + EMOTIONS[k].label, EMOTIONS[k].icon);
+            publishPlayerState(true);
+          });
+        });
+
+        bindBtn('btn-face-cam', function () {
+          state.faceCam = !state.faceCam;
+          Sound.click();
+          showToast(state.faceCam ? 'ซูมส่องสีหน้าตัวละครใกล้ๆ' : 'กลับสู่มุมมองบุคคลที่สาม', '🤳');
+        });
+        bindBtn('btn-hat-toggle', function () {
+          state.wearNgob = !state.wearNgob;
+          if (player.built && player.built.hat) player.built.hat.visible = state.wearNgob;
+          Sound.click();
+          showToast(state.wearNgob ? 'สวมงอบสานไทย' : 'ถอดงอบสาน', '👒');
+          publishPlayerState(true);
+        });
+        bindBtn('btn-sound-toggle', function () {
+          Sound.enabled = !Sound.enabled;
+          document.getElementById('btn-sound-toggle').textContent = Sound.enabled ? '🔊' : '🔇';
+        });
+        bindBtn('btn-toggle-pad', function () {
+          state.controlsVisible = !state.controlsVisible;
+          document.getElementById('onscreen-controls').style.display = state.controlsVisible ? 'block' : 'none';
+        });
+
+        // Seed Selector
+        document.querySelectorAll('.seed-pill').forEach(function (btn) {
+          btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.selectedSeed = btn.getAttribute('data-seed');
+            document.querySelectorAll('.seed-pill').forEach(function (x) {
+              x.className = 'seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 cursor-pointer';
+            });
+            btn.className = 'seed-pill shrink-0 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/45 border border-amber-300 text-white cursor-pointer';
+            showToast('เลือกเมล็ดพันธุ์: ' + SEEDS[state.selectedSeed].name, SEEDS[state.selectedSeed].icon);
+          });
+        });
+
+        // On-Screen Action Buttons (Bottom-Right)
+        bindBtn('btn-interact', executeInteract);
+        bindBtn('btn-shoot', fireSlingshot);
+        bindBtn('btn-sprint', function () {
+          input.sprintToggle = !input.sprintToggle;
+          document.getElementById('btn-sprint').classList.toggle('active-sprint', input.sprintToggle);
+        });
+        bindBtn('btn-jump', function () {
+          if (state.mode === 'DRIVE_ETAN') {
+            Sound.horn();
+            showToast('ปี๊นนน! บีบแตรรถอีแต๋น', '📯');
+          } else if (state.mode === 'WALK' && player.onGround) {
+            player.velY = 8.4;
+            player.onGround = false;
+            Sound.click();
+          }
+        });
+        bindBtn('btn-zoom-in', function () { camState.dist = Math.max(3.8, camState.dist - 1.4); });
+        bindBtn('btn-zoom-out', function () { camState.dist = Math.min(16, camState.dist + 1.4); });
+
+        // ===================================================================
+        // VIRTUAL JOYSTICK (Dedicated joyPointerId - 152x152px Base)
+        // ===================================================================
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+        let joyPointerId = null;
+        let joyCX = 0, joyCY = 0;
+        const maxJoyRad = 48;
+
+        joyZone.addEventListener('pointerdown', function (e) {
+          e.stopPropagation();
+          joyPointerId = e.pointerId;
+          joyZone.setPointerCapture(e.pointerId);
+          const r = joyZone.getBoundingClientRect();
+          joyCX = r.left + r.width / 2;
+          joyCY = r.top + r.height / 2;
+          updateJoy(e.clientX, e.clientY);
+        });
+        joyZone.addEventListener('pointermove', function (e) {
+          if (e.pointerId !== joyPointerId) return;
+          e.stopPropagation();
+          updateJoy(e.clientX, e.clientY);
+        });
+        function resetJoy(e) {
+          if (e.pointerId !== joyPointerId) return;
+          joyPointerId = null;
+          input.joyX = 0; input.joyY = 0;
+          joyKnob.style.transform = 'translate(0px, 0px)';
+        }
+        joyZone.addEventListener('pointerup', resetJoy);
+        joyZone.addEventListener('pointercancel', resetJoy);
+
+        function updateJoy(cx, cy) {
+          let dx = cx - joyCX;
+          let dy = cy - joyCY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxJoyRad) {
+            dx = (dx / dist) * maxJoyRad;
+            dy = (dy / dist) * maxJoyRad;
+          }
+          joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+          input.joyX = dx / maxJoyRad;
+          input.joyY = dy / maxJoyRad;
+        }
+
+        // ===================================================================
+        // CAMERA 360 DRAG (Dedicated camPointerId on Canvas)
+        // ===================================================================
+        const canvas = document.getElementById('game-canvas');
+        let camPointerId = null;
+        let lastCamX = 0, lastCamY = 0;
+
+        canvas.addEventListener('pointerdown', function (e) {
+          if (e.pointerId === joyPointerId) return;
+          camPointerId = e.pointerId;
+          lastCamX = e.clientX;
+          lastCamY = e.clientY;
+        });
+        window.addEventListener('pointermove', function (e) {
+          if (e.pointerId !== camPointerId) return;
+          const dx = e.clientX - lastCamX;
+          const dy = e.clientY - lastCamY;
+          lastCamX = e.clientX;
+          lastCamY = e.clientY;
+          camState.yaw -= dx * 0.0055;
+          camState.pitch = Math.max(0.08, Math.min(1.15, camState.pitch + dy * 0.0045));
+        });
+        function endCam(e) {
+          if (e.pointerId === camPointerId) camPointerId = null;
+        }
+        window.addEventListener('pointerup', endCam);
+        window.addEventListener('pointercancel', endCam);
+
+        canvas.addEventListener('wheel', function (e) {
+          camState.dist = Math.max(3.8, Math.min(16, camState.dist + e.deltaY * 0.005));
+        }, { passive: true });
+
+        // ===================================================================
+        // PC KEYBOARD CONTROLS (Guarded when typing in Chat/Nickname Inputs!)
+        // ===================================================================
+        window.addEventListener('keydown', function (e) {
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA') {
+            if (e.code === 'Escape') e.target.blur();
+            return;
+          }
+          if (!state.started) return;
+
+          if (e.code === 'Enter') {
+            e.preventDefault();
+            const dr = document.getElementById('chat-drawer');
+            dr.classList.remove('hidden');
+            document.getElementById('chat-unread-dot').classList.add('hidden');
+            document.getElementById('chat-input').focus();
+            return;
+          }
+
+          input.keys[e.code] = true;
+          if (e.code === 'KeyE') executeInteract();
+          else if (e.code === 'KeyF') fireSlingshot();
+          else if (e.code === 'KeyC') {
+            state.faceCam = !state.faceCam;
+            Sound.click();
+          } else if (e.code === 'KeyB') {
+            document.getElementById('btn-decor').click();
+          } else if (e.code === 'Space') {
+            e.preventDefault();
+            document.getElementById('btn-jump').click();
+          }
+        });
+
+        window.addEventListener('keyup', function (e) {
+          input.keys[e.code] = false;
+        });
+      }
+
+      // =====================================================================
+      // V. INITIALIZATION & MAIN ANIMATION LOOP
+      // =====================================================================
+      function initThree() {
+        const canvas = document.getElementById('game-canvas');
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 220);
+        renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+
+        hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4d7c3f, 0.85);
+        scene.add(hemiLight);
+
+        sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+        sunLight.position.set(35, 52, 24);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        sunLight.shadow.camera.near = 5;
+        sunLight.shadow.camera.far = 140;
+        const d = 46;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        scene.add(sunLight);
+
+        buildWorld();
+        rebuildLocalPlayer();
+        applyTimePhase(0);
+        clock = new THREE.Clock();
+
+        window.addEventListener('resize', function () {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      let minimapAccum = 0;
+      let autoSaveAccum = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.elapsedTime;
+
+        if (state.started) {
+          updatePlayerAndMovement(dt, elapsed);
+          currentTarget = findNearestTarget();
+          updateInteractButtonUI();
+          updateHUD();
+
+          // Online state sync (throttled on movement + 3.5s heartbeat)
+          if (state.playMode === 'online' && Net.connected) {
+            const nowMs = Date.now();
+            const needHb = (nowMs - state.lastHeartbeat) > 3500;
+            if (state.isMovingNow || needHb) {
+              if (needHb) state.lastHeartbeat = nowMs;
+              publishPlayerState(needHb);
+            }
+          }
+
+          // Auto-save every 30s
+          autoSaveAccum += dt;
+          if (autoSaveAccum >= 30) {
+            autoSaveAccum = 0;
+            saveToLocalStorage(true);
+          }
+        } else {
+          // Gentle scenic orbit in Lobby
+          camState.yaw += dt * 0.16;
+        }
+
+        updateAnimalsAndNPCs(dt, elapsed);
+        updateRemotePlayers(dt, elapsed);
+        updateCamera(dt);
+
+        minimapAccum += dt;
+        if (minimapAccum > 0.12) {
+          minimapAccum = 0;
+          drawMinimap();
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        try {
+          initThree();
+          bindAllControls();
+          initFirebaseCompat();
+          animate();
+        } catch (err) {
+          console.error('[THAI BAAN 3D ERROR]', err);
+          showToast('เกิดข้อผิดพลาด: ' + err.message, '⚠️');
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
